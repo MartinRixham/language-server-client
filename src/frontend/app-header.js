@@ -1,0 +1,35 @@
+import { Text } from './lib/datum/Datum.js';
+import { HeaderBar } from './lib/header-bar.js';
+import { Button } from './lib/button.js';
+
+const APP_NAME = 'Code Editor';
+
+export class AppHeader extends HeaderBar {
+
+    heading = APP_NAME;
+
+    #save;
+
+    constructor(onOpenFolder, onSave) {
+        const save = new Button('Save (Ctrl+S)', 'actions/document-save-symbolic.svg', onSave);
+
+        super(
+            APP_NAME,
+            [new Button('Open Folder (Ctrl+O)', 'status/folder-open-symbolic.svg', onOpenFolder)],
+            [save]
+        );
+
+        this.#save = save;
+        save.sensitive = false;
+    }
+
+    // In place of HeaderBar's, whose text is fixed.
+    title = new Text(() => this.heading);
+
+    // Shows the file being edited, if any, here and as the window's title.
+    show(name, modified) {
+        this.heading = name ? `${modified ? '• ' : ''}${name}` : APP_NAME;
+        this.#save.sensitive = modified;
+        document.title = name ? `${this.heading} — ${APP_NAME}` : APP_NAME;
+    }
+}

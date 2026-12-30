@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Code Editor
+Comment=Edit code
+Exec=lsc
+Icon=text-editor-symbolic
+Terminal=false
+Categories=Development;TextEditor;
+StartupWMClass=io.github.martinrixham.lsc

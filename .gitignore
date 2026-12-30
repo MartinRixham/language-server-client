@@ -1,0 +1,8 @@
+# Meson
+build/
+
+# Flatpak
+.flatpak-builder/
+build-dir/
+repo/
+*.flatpak

@@ -1,0 +1,17 @@
+import { BindingRoot } from './lib/datum/Datum.js';
+import { Application } from './lib/application.js';
+import { Window } from './lib/window.js';
+
+import { AppHeader } from './app-header.js';
+import { Workspace } from './workspace.js';
+
+const header = new AppHeader(() => workspace.chooseFolder(), () => workspace.save());
+const workspace = new Workspace(header);
+
+new BindingRoot(new Application(new Window(header, workspace)));
+
+app.actions.add('open-folder', ['<Control>o'], () => workspace.chooseFolder());
+app.actions.add('save', ['<Control>s'], () => workspace.save());
+app.actions.add('confirm-close', [], () => workspace.close());
+
+workspace.restore();

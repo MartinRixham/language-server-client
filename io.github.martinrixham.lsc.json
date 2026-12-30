@@ -1,0 +1,40 @@
+{
+  "id": "io.github.martinrixham.lsc",
+  "runtime": "org.gnome.Platform",
+  "runtime-version": "51",
+  "sdk": "org.gnome.Sdk",
+  "command": "lsc",
+  "finish-args": [
+    "--share=ipc",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--device=dri",
+    "--filesystem=host"
+  ],
+  "modules": [
+    {
+      "name": "prakriti",
+      "buildsystem": "meson",
+      "config-opts": ["-Ddemo=false"],
+      "sources": [
+        {
+          "type": "git",
+          "url": "https://github.com/martinrixham/prakriti.git",
+          "tag": "v0.1.2",
+          "commit": "d894d2530bfdfc99d518da39990243877a37cef9"
+        }
+      ]
+    },
+    {
+      "name": "lsc",
+      "buildsystem": "meson",
+      "builddir": true,
+      "sources": [
+        {
+          "type": "dir",
+          "path": "."
+        }
+      ]
+    }
+  ]
+}
