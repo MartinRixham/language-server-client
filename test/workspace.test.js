@@ -295,7 +295,7 @@ describe('the workspace', () => {
         it('saves the current file', async () => {
             await type(a, 'changed');
             await workspace.save();
-            expect(callsOf('writeFile')).toEqual([[a.path, 'changed', 'read']]);
+            expect(callsOf('writeFile')).toEqual([[a.path, 'changed\n', 'read']]);
             expect(header.shown).toEqual(['a.txt', false]);
             expect(row(a.path).modified).toBe(false);
             expect(callsOf('setModified').at(-1)).toEqual([false]);
@@ -362,9 +362,56 @@ describe('the workspace', () => {
 
             toast.activate();
             await settle();
-            expect(callsOf('writeFile').at(-1)).toEqual([a.path, 'changed', null]);
+            expect(callsOf('writeFile').at(-1)).toEqual([a.path, 'changed\n', null]);
             expect(a.modified).toBe(false);
             expect(toasts()).toEqual([]);
+        });
+    });
+
+    describe('the newline at the end of a file', () => {
+        beforeEach(() => workspace.restore());
+
+        const openText = async (text) => {
+            api.readFile = async () => ({ text, etag: 'read' });
+
+            return open('/project/a.txt');
+        };
+
+        const savedAs = async (opened, text) => {
+            await type(opened, text);
+            await workspace.save();
+
+            return callsOf('writeFile').at(-1)[1];
+        };
+
+        it('is not shown as another line', async () => {
+            const opened = await openText('one\ntwo\n');
+            expect((await bind(opened)).value).toBe('one\ntwo');
+            expect(opened.modified).toBe(false);
+        });
+
+        it('hides only one, so that empty lines at the end show', async () => {
+            expect((await bind(await openText('one\n\n'))).value).toBe('one\n');
+        });
+
+        it('is put back on saving', async () => {
+            expect(await savedAs(await openText('one\n'), 'two')).toBe('two\n');
+        });
+
+        it('is added on saving if there was none', async () => {
+            const opened = await openText('one');
+            expect(opened.modified).toBe(false);
+            expect(await savedAs(opened, 'two')).toBe('two\n');
+        });
+
+        it('is like the other line ends', async () => {
+            const opened = await openText('one\r\n');
+            expect((await bind(opened)).value).toBe('one');
+            expect(await savedAs(opened, 'one\ntwo')).toBe('one\r\ntwo\r\n');
+        });
+
+        it('is not added to an empty file', async () => {
+            expect(await savedAs(await openText('one\n'), '')).toBe('');
         });
     });
 
@@ -420,7 +467,7 @@ describe('the workspace', () => {
             expect(a.modified).toBe(true);
 
             await workspace.save();
-            expect(callsOf('writeFile').map(([, written]) => written)).toEqual([`${text}!`, text]);
+            expect(callsOf('writeFile').map(([, written]) => written)).toEqual([`${text}!\n`, `${text}\n`]);
         });
 
         it('undoes changes only to the file that is shown', async () => {
@@ -509,7 +556,7 @@ describe('the workspace', () => {
             expect(callsOf('writeFile')).toEqual([]);
 
             await pause(100);
-            expect(callsOf('writeFile')).toEqual([[a.path, 'changed', 'read']]);
+            expect(callsOf('writeFile')).toEqual([[a.path, 'changed\n', 'read']]);
             expect(header.shown).toEqual(['a.txt', false]);
             expect(row(a.path).modified).toBe(false);
         });
@@ -518,7 +565,7 @@ describe('the workspace', () => {
             await type(a, 'changed');
             await open('/project/b.txt');
             await pause();
-            expect(callsOf('writeFile')).toEqual([[a.path, 'changed', 'read']]);
+            expect(callsOf('writeFile')).toEqual([[a.path, 'changed\n', 'read']]);
         });
 
         it('leaves changes alone in a folder that is not one', async () => {
@@ -566,7 +613,7 @@ describe('the workspace', () => {
             await workspace.chooseFolder();
             expect(workspace.fileTree.folder).toBe('other');
 
-            expect(callsOf('writeFile').map(([, text]) => text)).toEqual(['changed', 'changed again']);
+            expect(callsOf('writeFile').map(([, text]) => text)).toEqual(['changed\n', 'changed again\n']);
             expect(callsOf('askToSave')).toEqual([]);
         });
 
@@ -682,7 +729,7 @@ describe('the workspace', () => {
 
             expect(callsOf('askToSave')).toEqual([[['a.txt', 'b.txt']]]);
             expect(callsOf('writeFile').map(([path, text]) => [path, text]))
-                .toEqual([[a.path, 'changed'], [b.path, 'changed too']]);
+                .toEqual([[a.path, 'changed\n'], [b.path, 'changed too\n']]);
             expect(closed).toBe(1);
         });
 

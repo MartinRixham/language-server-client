@@ -22,6 +22,8 @@ export class OpenFile {
 
     shown = false;
 
+    // Without the newline that ends the last line, which would look like another
+    // line. As in Vim, saving puts it back, or adds it if there was none.
     #text;
 
     #savedText;
@@ -63,7 +65,7 @@ export class OpenFile {
         this.path = path;
         this.name = name;
         this.#lineEnd = text.includes('\r\n') ? '\r\n' : '\n';
-        this.#text = this.#savedText = text.replace(/\r\n?/g, '\n');
+        this.#text = this.#savedText = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
         this.#etag = etag;
         this.#indent = detectIndent(this.#text);
         const language = languageOf(name);
@@ -115,8 +117,10 @@ export class OpenFile {
 
     async #write(overwrite) {
         const text = this.#text;
+        // An empty file has no lines to end.
+        const contents = text && `${text}\n`;
         const { etag, conflict } = await app.api.call('writeFile', this.path,
-            text.replaceAll('\n', this.#lineEnd), overwrite ? null : this.#etag);
+            contents.replaceAll('\n', this.#lineEnd), overwrite ? null : this.#etag);
         if (conflict) return false;
 
         this.#etag = etag;
@@ -236,7 +240,8 @@ export class OpenFile {
         const page = this.#source.closest('.page');
         const long = this.#text.length > MAX_HIGHLIGHTED;
         page.classList.toggle('plain', long);
-        page.querySelector('.colours').innerHTML = long ? '' : this.#highlight(this.#text);
+        // Some grammars need the last line to end too. The copy looks the same.
+        page.querySelector('.colours').innerHTML = long ? '' : this.#highlight(`${this.#text}\n`);
 
         const numbers = page.querySelector('.line-numbers');
         const count = this.#text.split('\n').length;
