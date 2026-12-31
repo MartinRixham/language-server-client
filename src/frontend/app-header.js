@@ -1,12 +1,11 @@
-import { Text } from './lib/datum/Datum.js';
 import { HeaderBar } from './lib/header-bar.js';
 import { Button } from './lib/button.js';
+
+import { HeaderTitle } from './header-title.js';
 
 const APP_NAME = 'Language Server Client';
 
 export class AppHeader extends HeaderBar {
-
-    heading = APP_NAME;
 
     #back;
 
@@ -14,7 +13,7 @@ export class AppHeader extends HeaderBar {
 
     #save;
 
-    constructor(onOpenFolder, onBack, onForward, onSave) {
+    constructor(onOpenFolder, onBack, onForward, onSave, onSearch, onCloseSearch) {
         const back = new Button('Back (Alt+Left)', 'actions/go-previous-symbolic.svg', onBack);
         const forward = new Button('Forward (Alt+Right)', 'actions/go-next-symbolic.svg', onForward);
         const save = new Button('Save (Ctrl+S)', 'actions/document-save-symbolic.svg', onSave);
@@ -28,6 +27,7 @@ export class AppHeader extends HeaderBar {
         this.#back = back;
         this.#forward = forward;
         this.#save = save;
+        this.title = new HeaderTitle(APP_NAME, onSearch, onCloseSearch);
         this.showTrail(false, false);
         save.sensitive = false;
     }
@@ -39,12 +39,22 @@ export class AppHeader extends HeaderBar {
     }
 
     // In place of HeaderBar's, whose text is fixed.
-    title = new Text(() => this.heading);
+    title;
+
+    // Shows the search bar in place of the title, and gives it the focus.
+    openSearch() {
+        this.title.openSearch();
+    }
+
+    closeSearch() {
+        this.title.closeSearch();
+    }
 
     // Shows the file being edited, if any, here and as the window's title.
     show(name, modified) {
-        this.heading = name ? `${modified ? '• ' : ''}${name}` : APP_NAME;
+        const heading = name ? `${modified ? '• ' : ''}${name}` : APP_NAME;
+        this.title.heading = heading;
         this.#save.sensitive = modified;
-        document.title = name ? `${this.heading} — ${APP_NAME}` : APP_NAME;
+        document.title = name ? `${heading} — ${APP_NAME}` : APP_NAME;
     }
 }

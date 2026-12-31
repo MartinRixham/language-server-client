@@ -3,24 +3,47 @@ import { Application } from './lib/application.js';
 import { Window } from './lib/window.js';
 
 import { AppHeader } from './app-header.js';
+import { Search } from './search.js';
 import { Workspace } from './workspace.js';
 
+// For what shows something else in the workspace.
+const leaveSearch = (action) => () => {
+    search.close();
+    action();
+};
+
+const chooseFolder = leaveSearch(() => workspace.chooseFolder());
+const back = leaveSearch(() => workspace.back());
+const forward = leaveSearch(() => workspace.forward());
+
+// Not in a file that is out of sight.
+const unlessSearching = (action) => () => {
+    if (!search.isOpen) {
+        action();
+    }
+};
+
 const header = new AppHeader(
-    () => workspace.chooseFolder(),
-    () => workspace.back(),
-    () => workspace.forward(),
-    () => workspace.save()
+    chooseFolder,
+    back,
+    forward,
+    () => workspace.save(),
+    (text) => search.search(text),
+    () => search.close()
 );
 const workspace = new Workspace(header);
+const appWindow = new Window(header, workspace);
+const search = new Search(appWindow, workspace, header);
 
-new BindingRoot(new Application(new Window(header, workspace)));
+new BindingRoot(new Application(appWindow));
 
-app.actions.add('open-folder', ['<Control>o'], () => workspace.chooseFolder());
-app.actions.add('back', ['<Alt>Left'], () => workspace.back());
-app.actions.add('forward', ['<Alt>Right'], () => workspace.forward());
+app.actions.add('open-folder', ['<Control>o'], chooseFolder);
+app.actions.add('back', ['<Alt>Left'], back);
+app.actions.add('forward', ['<Alt>Right'], forward);
 app.actions.add('save', ['<Control>s'], () => workspace.save());
-app.actions.add('undo', ['<Control>z'], () => workspace.undo());
-app.actions.add('redo', ['<Control><Shift>z', '<Control>y'], () => workspace.redo());
+app.actions.add('search', ['<Control>f'], () => search.open());
+app.actions.add('undo', ['<Control>z'], unlessSearching(() => workspace.undo()));
+app.actions.add('redo', ['<Control><Shift>z', '<Control>y'], unlessSearching(() => workspace.redo()));
 app.actions.add('confirm-close', [], () => workspace.close());
 
 // The user may be back from running git, or changing files, elsewhere.

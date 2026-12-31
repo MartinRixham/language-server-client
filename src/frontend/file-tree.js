@@ -44,6 +44,9 @@ export class FileTree {
 
     #path = null;
 
+    // How far down it has scrolled, to go back to when it is put back on the page.
+    #scrollTop = 0;
+
     // Whether treeRows has been read, though there may be none.
     #filled = false;
 
@@ -67,10 +70,22 @@ export class FileTree {
         element.innerHTML = await loadTemplate('html/file-tree.html');
     }
 
+    // The path of the folder that is open, or null.
+    get path() {
+        return this.#path;
+    }
+
     folderName = new Text(() => this.folder);
 
     tree = new Binding({
+        init(element) {
+            const top = this.#scrollTop;
+
+            // It has its rows by then.
+            requestAnimationFrame(() => { element.scrollTop = top; });
+        },
         events: {
+            scroll(_, element) { this.#scrollTop = element.scrollTop; },
             focusin({ target }) {
                 const row = [...this.#allRows()].find((found) => found.isAt(target));
 
@@ -137,6 +152,7 @@ export class FileTree {
         this.folder = name;
         this.#path = path;
         this.#filled = false;
+        this.#scrollTop = 0;
         this.#modified.clear();
         this.#gitStatus = new GitStatus();
         this.#staleFiles.clear();

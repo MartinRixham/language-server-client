@@ -112,7 +112,9 @@ export class Workspace {
         await this.fileTree.openFolder(folder);
     }
 
-    async open(path, name) {
+    // Opens a file, with the { line, column, length } of `place` selected if it
+    // is given. Whether it did, and no other was chosen meanwhile.
+    async open(path, name, place = null) {
         this.#wanted = path;
 
         let file = this.#find(path);
@@ -123,11 +125,11 @@ export class Workspace {
             }
             catch (e) {
                 this.#report(e, name);
-                return;
+                return false;
             }
 
             // Another file, or folder, was chosen while this one loaded.
-            if (this.#wanted !== path) return;
+            if (this.#wanted !== path) return false;
 
             file = this.#find(path);
             if (!file) {
@@ -139,7 +141,20 @@ export class Workspace {
 
         this.#trail.visit(file);
         this.#show(file);
-        file.focus();
+
+        if (place) {
+            file.goTo(place.line, place.column, place.length);
+        }
+        else {
+            file.focus();
+        }
+
+        return true;
+    }
+
+    // Gives the focus to the file being edited, if any.
+    focus() {
+        this.#current?.focus();
     }
 
     // Shows the file viewed before this one.
@@ -194,6 +209,13 @@ export class Workspace {
         if (this.#autoSaves) {
             clearTimeout(this.#autoSaveTimer);
             this.#autoSaveTimer = setTimeout(() => this.#autoSave(), AUTO_SAVE_DELAY);
+        }
+    }
+
+    // Saves now what would save itself soon.
+    async flush() {
+        if (this.#autoSaves) {
+            await this.#autoSave();
         }
     }
 

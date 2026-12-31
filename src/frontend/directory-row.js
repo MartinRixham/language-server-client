@@ -51,6 +51,9 @@ export class DirectoryRow {
     }
 
     async onBind(element) {
+        // Datum leaves its methods on an array inside a row that it took off the
+        // page, where they would go on changing the elements of before.
+        this.children = [...this.children];
         element.innerHTML = await loadTemplate('html/directory-row.html');
     }
 

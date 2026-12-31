@@ -48,7 +48,10 @@ export class OpenFile {
     #drawn = [0, 0];
 
     // Notices when the page is shown, or has room for more lines.
-    #resizes = new ResizeObserver(() => this.#drawNewLines());
+    #resizes = new ResizeObserver(() => {
+        this.#restoreScroll();
+        this.#drawNewLines();
+    });
 
     #onModified;
 
@@ -70,6 +73,18 @@ export class OpenFile {
     #editing = false;
 
     #wantsFocus = false;
+
+    // What to select once it is on the page, if not what was selected before.
+    #wantsSelection = null;
+
+    // How far the textarea has scrolled, as [left, top]. It is a new one each time
+    // the file is put back on the page.
+    #scroll = [0, 0];
+
+    // Where to scroll to once it is shown, or null if it is there.
+    #wantsScroll = null;
+
+    #hasGrammar = false;
 
     // What Git has to say of the lines; null if nothing.
     #lineStatus = null;
@@ -100,8 +115,41 @@ export class OpenFile {
     }
 
     focus() {
-        this.#wantsFocus = !this.#source;
+        this.#wantsFocus = !this.#source?.isConnected;
         this.#source?.focus();
+    }
+
+    // Selects this much of a line, counted from 1, and scrolls to it. The file
+    // may no longer have it, in which case it is the nearest there is.
+    goTo(line, column, length) {
+        const lines = this.#text.split('\n').slice(0, line - 1);
+        const start = Math.min(lengthOf(lines) + column, this.#text.length);
+        const selection = [start, Math.min(start + length, this.#text.length)];
+
+        if (this.#source?.isConnected) {
+            this.#source.setSelectionRange(...selection);
+            this.#focusSelection();
+            this.#centreSelection();
+        }
+        else {
+            this.#wantsSelection = selection;
+            this.#wantsFocus = true;
+        }
+    }
+
+    // Focusing it scrolls to the selection, but only if it was not focused.
+    #focusSelection() {
+        this.#source.blur();
+        this.#source.focus();
+    }
+
+    // Focusing it alone would leave the selection at the very edge.
+    #centreSelection() {
+        const { selectionStart, clientHeight, scrollHeight } = this.#source;
+        const line = this.#text.slice(0, selectionStart).split('\n').length;
+        const middle = (line - 0.5) / this.#text.split('\n').length * scrollHeight;
+
+        this.#source.scrollTop = Math.max(0, middle - clientHeight / 2);
     }
 
     undo() {
@@ -122,9 +170,7 @@ export class OpenFile {
 
         element.setRangeText(change.text, change.start, change.end);
         element.setSelectionRange(...change.selection);
-        // Focusing it scrolls to the selection, but only if it was not focused.
-        element.blur();
-        element.focus();
+        this.#focusSelection();
         this.#textChanged(element);
     }
 
@@ -213,6 +259,14 @@ export class OpenFile {
         }
     }
 
+    // It can scroll only while it is shown.
+    #restoreScroll() {
+        if (!this.#wantsScroll || !this.shown || !this.#source.isConnected) return;
+
+        [this.#source.scrollLeft, this.#source.scrollTop] = this.#wantsScroll;
+        this.#wantsScroll = null;
+    }
+
     #updateModified() {
         const modified = this.#text !== this.#savedText;
         if (modified !== this.modified) {
@@ -227,16 +281,34 @@ export class OpenFile {
 
     source = new Binding({
         init(element) {
+            const selection = this.#wantsSelection ?? (this.#source ? selectionOf(this.#source) : [0, 0]);
+            const goes = !!this.#wantsSelection;
+            this.#wantsScroll = goes ? null : this.#scroll;
+            this.#wantsSelection = null;
             this.#source = element;
             this.#statusHtml = '';
             element.value = this.#text;
             element.setAttribute('aria-label', this.name);
-            element.setSelectionRange(0, 0);
+            element.setSelectionRange(...selection);
             this.#render();
             this.#resizes.disconnect();
             this.#resizes.observe(element);
-            this.#loadGrammar();
-            if (this.#wantsFocus) this.focus();
+
+            if (!this.#hasGrammar) {
+                this.#loadGrammar();
+            }
+
+            if (this.#wantsFocus) {
+                this.#wantsFocus = false;
+                // Or it would scroll to the selection, after the scroll below.
+                element.focus({ preventScroll: !!this.#wantsScroll });
+            }
+
+            if (goes) {
+                this.#centreSelection();
+            }
+
+            this.#restoreScroll();
         },
         events: {
             beforeinput(event, element) {
@@ -264,6 +336,10 @@ export class OpenFile {
             },
             compositionend() { this.#composing = false; },
             scroll(_, element) {
+                if (this.shown) {
+                    this.#scroll = [element.scrollLeft, element.scrollTop];
+                }
+
                 const page = element.closest('.page');
                 page.style.setProperty('--scroll-x', `${-element.scrollLeft}px`);
                 page.style.setProperty('--scroll-y', `${-element.scrollTop}px`);
@@ -319,6 +395,7 @@ export class OpenFile {
     async #loadGrammar() {
         const highlighter = await loadHighlighter(this.name);
         if (highlighter) {
+            this.#hasGrammar = true;
             this.#highlight = highlighter;
             this.#drawColours();
         }

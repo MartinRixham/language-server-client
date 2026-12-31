@@ -102,6 +102,56 @@ describe('the workspace', () => {
         globalThis.app = originalApp;
     });
 
+    describe('going to a place in a file', () => {
+        const place = { line: 1, column: 5, length: 2 };
+        const selection = (source) => [source.selectionStart, source.selectionEnd];
+
+        beforeEach(() => workspace.restore());
+
+        it('selects it', async () => {
+            const source = await bind(await open('/project/a.txt'));
+            expect(await workspace.open('/project/a.txt', 'a.txt', place)).toBe(true);
+            expect(selection(source)).toEqual([5, 7]);
+        });
+
+        it('selects it once the file is on the page', async () => {
+            await workspace.open('/project/a.txt', 'a.txt', place);
+            const source = await bind(openFile('/project/a.txt'));
+            expect(selection(source)).toEqual([5, 7]);
+            expect(source.focused).toBe(true);
+        });
+
+        it('selects the nearest there is if the file is now shorter', async () => {
+            const source = await bind(await open('/project/a.txt'));
+            await workspace.open('/project/a.txt', 'a.txt', { line: 9, column: 50, length: 2 });
+            expect(selection(source)).toEqual([source.value.length, source.value.length]);
+        });
+
+        it('says if the file could not be opened', async () => {
+            api.readFile = async () => { throw new Error('Not a text file'); };
+            expect(await workspace.open('/project/a.txt', 'a.txt', place)).toBe(false);
+        });
+    });
+
+    it('keeps the selection and scroll position of a file taken off the page and put back', async () => {
+        await workspace.restore();
+        const opened = await open('/project/a.txt');
+        const before = await bind(opened);
+        before.setSelectionRange(3, 6);
+        before.scrollTop = 40;
+        opened.source().events.scroll({}, before);
+        before.isConnected = false;
+
+        const after = await bind(opened);
+        expect([after.selectionStart, after.selectionEnd, after.scrollTop]).toEqual([3, 6, 40]);
+        // The search bar may have it.
+        expect(after.focused).toBe(false);
+
+        after.isConnected = false;
+        workspace.focus();
+        expect((await bind(opened)).focused).toBe(true);
+    });
+
     describe('opening a folder', () => {
         it('asks for a folder until there is one, then for a file', async () => {
             expect(workspace.message().text()).toBe('Open a folder to start editing');

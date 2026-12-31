@@ -8,6 +8,8 @@ export class FakeElement {
 
     focused = false;
 
+    isConnected = true;
+
     scrolledTo = 0;
 
     attributes = {};
@@ -74,6 +76,10 @@ export class FakeElement {
 
     scrollIntoView() {
         this.scrolledTo++;
+    }
+
+    select() {
+        this.setSelectionRange(0, this.value.length);
     }
 
     blur() {

@@ -59,7 +59,7 @@ export class FileRow {
 
     // Scrolls the tree, if need be, to show the row.
     reveal() {
-        this.#wantsReveal = !this.#element;
+        this.#wantsReveal = !this.#element?.isConnected;
         this.#element?.scrollIntoView({ block: 'nearest' });
     }
 
@@ -78,9 +78,10 @@ export class FileRow {
             element.querySelector('.icon').innerHTML = icon;
             element.querySelector('.name').textContent = this.name;
 
-            // By now the rows loaded with it have their height.
+            // By then the rows loaded with it have their height, and the tree
+            // has scrolled to where it was.
             if (this.#wantsReveal) {
-                this.reveal();
+                requestAnimationFrame(() => this.reveal());
             }
         },
         update(element) {

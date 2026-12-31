@@ -36,10 +36,10 @@ export function parseStatus(output, folder, prefix) {
     });
 }
 
-async function runGit(git, folder, ...args) {
-    const launcher = new Gio.SubprocessLauncher({
-        flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE,
-    });
+// Starts git in a folder, with a pipe from its output. `flags` are for its
+// errors.
+export function startGit(git, folder, flags, ...args) {
+    const launcher = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.STDOUT_PIPE | flags });
 
     // Flatpak gives the app a configuration directory of its own, but the
     // user's settings for Git, such as what to ignore, are in the host's.
@@ -51,12 +51,21 @@ async function runGit(git, folder, ...args) {
     // Without optional locks it cannot get in the way of the user's own git
     // commands. A repository can name any program as its fsmonitor, which
     // opening a folder should not run.
-    const process = launcher.spawnv(
+    return launcher.spawnv(
         [git, '-C', folder, '--no-optional-locks', '-c', 'core.fsmonitor=false', ...args]);
+}
+
+export async function runGit(git, folder, ...args) {
+    const process = startGit(git, folder, Gio.SubprocessFlags.STDERR_PIPE, ...args);
     const [stdout, stderr] = await process.communicate_async(null, null);
     const text = (bytes) => new TextDecoder().decode(bytes.toArray());
 
-    return { ok: process.get_successful(), output: text(stdout), error: text(stderr).trim() };
+    return {
+        ok: process.get_successful(),
+        status: process.get_exit_status(),
+        output: text(stdout),
+        error: text(stderr).trim(),
+    };
 }
 
 // How many files' contents to keep, for when they are next asked for.

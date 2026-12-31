@@ -207,4 +207,80 @@
 .colours .added { color: var(--code-added); }
 .colours .removed { color: var(--code-removed); }
 
+/* ---- Search -------------------------------------------------------------- */
+
+.headerbar .title:has(> .search:not([hidden])) {
+    width: min(420px, 100% - 300px);   /* clear of the buttons */
+    max-width: none;
+    padding: 0;
+    overflow: visible;
+    pointer-events: auto;
+}
+.title > .search { width: 100%; font-weight: 400; }
+
+.file-matches { flex: 1; overflow: auto; padding: 6px; }
+.text-matches { box-sizing: border-box; height: 100%; overflow: auto; padding: 0 12px 12px; }
+
+.matches-note { margin: 12px 8px; color: var(--fg-muted); }
+
+button.file-match {
+    display: flex;
+    justify-content: flex-start;
+    gap: 6px;
+    width: 100%;
+    min-height: 30px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: none;
+    font-weight: 400;
+    text-align: start;
+}
+.file-match > .name { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-match > .directory { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.directory { color: var(--fg-muted); font-weight: 400; }
+button:is(.file-match, .snippet):focus-visible { outline-offset: -2px; }
+button.file-match:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+
+.text-matches h2 {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0;
+    padding: 12px 8px 6px;
+    background: var(--view-bg);
+    font-size: inherit;
+    font-weight: 700;
+}
+
+button.snippet {
+    display: flex;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 12px;
+    width: max-content;
+    min-width: 100%;
+    margin-bottom: 6px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: color-mix(in srgb, currentColor 4%, transparent);
+    font-family: var(--monospace-font-family, "Adwaita Mono"), monospace;
+    font-size: var(--monospace-font-size, 1em);
+    font-weight: 400;
+    line-height: 1.5;
+    text-align: start;
+    white-space: pre;
+    tab-size: 4;
+}
+button.snippet:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.snippet > .numbers { min-width: 4ch; text-align: right; color: var(--fg-muted); }
+/* The matches are marked behind the text, on a copy of it. */
+.snippet > .lines { position: relative; }
+.snippet .marks { position: absolute; inset: 0; color: transparent; }
+.snippet .colours { position: relative; }
+.file-match mark, .snippet mark {
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--accent-bg) 35%, transparent);
+    color: inherit;
+}
+
 :root.high-contrast .sidebar { box-shadow: inset -1px 0 var(--border); }
