@@ -1,0 +1,7 @@
+[wrap-file]
+directory = tree-sitter-cpp
+lead_directory_missing = true
+source_url = https://registry.npmjs.org/tree-sitter-cpp/-/tree-sitter-cpp-0.23.4.tgz
+source_filename = tree-sitter-cpp-0.23.4.tgz
+source_hash = 615d152f70e7a6bed8f15a93c3c0c264c40dc71c1b6a1445646fff9439e776bc
+patch_directory = tree-sitter-cpp

@@ -1,0 +1,7 @@
+[wrap-file]
+directory = tree-sitter-html
+lead_directory_missing = true
+source_url = https://registry.npmjs.org/tree-sitter-html/-/tree-sitter-html-0.23.2.tgz
+source_filename = tree-sitter-html-0.23.2.tgz
+source_hash = 6b024fc38fce2b4807d0ac35023487da682a15cd986ba2ee9d6c25feff9392ed
+patch_directory = tree-sitter-html

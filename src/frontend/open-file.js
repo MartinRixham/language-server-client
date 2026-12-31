@@ -1,6 +1,7 @@
 import { Binding } from './lib/datum/Datum.js';
 import { loadTemplate } from './lib/files.js';
 
+import { loadHighlighter } from './grammar.js';
 import { highlight, languageOf } from './highlight.js';
 import { detectIndent, indentAt, indentLines, unindentLines } from './indent.js';
 
@@ -31,7 +32,8 @@ export class OpenFile {
 
     #indent;
 
-    #language;
+    // From text to HTML: by patterns, until any grammar has loaded.
+    #highlight;
 
     #onModified;
 
@@ -50,7 +52,8 @@ export class OpenFile {
         this.#text = this.#savedText = text.replace(/\r\n?/g, '\n');
         this.#etag = etag;
         this.#indent = detectIndent(this.#text);
-        this.#language = languageOf(name);
+        const language = languageOf(name);
+        this.#highlight = (source) => highlight(source, language);
         this.#onModified = onModified;
     }
 
@@ -102,6 +105,7 @@ export class OpenFile {
             element.setAttribute('aria-label', this.name);
             element.setSelectionRange(0, 0);
             this.#render();
+            this.#loadGrammar();
             if (this.#wantsFocus) this.focus();
         },
         events: {
@@ -119,11 +123,19 @@ export class OpenFile {
         },
     });
 
+    async #loadGrammar() {
+        const highlighter = await loadHighlighter(this.name);
+        if (highlighter) {
+            this.#highlight = highlighter;
+            this.#render();
+        }
+    }
+
     #render() {
         const page = this.#source.closest('.page');
         const long = this.#text.length > MAX_HIGHLIGHTED;
         page.classList.toggle('plain', long);
-        page.querySelector('.colours').innerHTML = long ? '' : highlight(this.#text, this.#language);
+        page.querySelector('.colours').innerHTML = long ? '' : this.#highlight(this.#text);
 
         const numbers = page.querySelector('.line-numbers');
         const count = this.#text.split('\n').length;

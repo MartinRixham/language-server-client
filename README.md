@@ -16,8 +16,13 @@ submodule:
 
 ```sh
 git submodule update --init
+meson subprojects download
 gjs -m src/main.js
 ```
+
+Meson downloads [Tree-sitter](https://tree-sitter.github.io/), and a grammar for each language
+it colours by its syntax. Without them, and for Vala and Meson, which have no
+grammar to download, the colours come from simpler patterns.
 
 To install it, install Prakriti and then this with the same prefix, as the
 installed editor finds Prakriti beside itself in `<prefix>/share`:

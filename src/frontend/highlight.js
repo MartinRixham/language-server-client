@@ -1,5 +1,6 @@
 // Colours source code well enough to read, by its comments, strings, numbers
-// and keywords. It knows no language's grammar.
+// and keywords. It knows no language's grammar: see grammar.js for those that
+// have one.
 
 const words = (list) => new Set(list.split(' '));
 
@@ -75,7 +76,7 @@ export function languageOf(name) {
     return LANGUAGES.get(name.slice(name.lastIndexOf('.') + 1).toLowerCase()) ?? null;
 }
 
-function escape(text) {
+export function escape(text) {
     return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 

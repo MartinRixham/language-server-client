@@ -1,0 +1,7 @@
+[wrap-file]
+directory = tree-sitter-java
+lead_directory_missing = true
+source_url = https://registry.npmjs.org/tree-sitter-java/-/tree-sitter-java-0.23.5.tgz
+source_filename = tree-sitter-java-0.23.5.tgz
+source_hash = 6b6c1b62605f9d8bb80efd2ebe5951a87b182faafa3eeb67c460a667818551b6
+patch_directory = tree-sitter-java

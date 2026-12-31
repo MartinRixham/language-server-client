@@ -1,0 +1,7 @@
+[wrap-file]
+directory = tree-sitter-css
+lead_directory_missing = true
+source_url = https://registry.npmjs.org/tree-sitter-css/-/tree-sitter-css-0.25.0.tgz
+source_filename = tree-sitter-css-0.25.0.tgz
+source_hash = 612587252f82487d6d0376287bb8f435e5ad5ce3e2ca75fc0fe4727fae050c9e
+patch_directory = tree-sitter-css

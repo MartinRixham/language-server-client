@@ -1,6 +1,7 @@
 project('lsc',
   version: '0.1.0',
   meson_version: '>= 1.0',
+  subproject_dir: 'grammar',
 )
 
 gjs = find_program('gjs')
@@ -19,11 +20,43 @@ install_symlink('prakriti',
   pointing_to: '../prakriti/launcher',
 )
 # Its lib is a link to the submodule, for the tests; the installed one is below.
-install_subdir('src/frontend', install_dir: appdir, exclude_files: ['lib'])
+install_subdir('src/frontend', install_dir: appdir, exclude_files: ['lib'],
+  exclude_directories: ['tree-sitter'])
 install_symlink('lib',
   install_dir: appdir / 'frontend',
   pointing_to: '../../prakriti/frontend/lib',
 )
+
+# Tree-sitter, which is downloaded: see grammar/*.wrap. In the source,
+# src/frontend/tree-sitter links to it.
+tree_sitter_dir = appdir / 'frontend' / 'tree-sitter'
+install_data(subproject('web-tree-sitter').get_variable('runtime'),
+  install_dir: tree_sitter_dir / 'runtime')
+foreach language : [
+  'bash',
+  'c',
+  'c-sharp',
+  'cpp',
+  'css',
+  'go',
+  'html',
+  'ini',
+  'java',
+  'javascript',
+  'json',
+  'kotlin',
+  'python',
+  'ruby',
+  'rust',
+  'toml',
+  'typescript',
+  'xml',
+  'yaml',
+]
+  grammar = subproject('tree-sitter-' + language)
+  install_data(grammar.get_variable('grammar'), install_dir: tree_sitter_dir / language)
+  install_data(grammar.get_variable('queries'), install_dir: tree_sitter_dir / language / 'queries')
+endforeach
 
 wrapper = configure_file(
   input: 'data/lsc.in',

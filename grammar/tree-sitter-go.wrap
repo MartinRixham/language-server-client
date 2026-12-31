@@ -1,0 +1,7 @@
+[wrap-file]
+directory = tree-sitter-go
+lead_directory_missing = true
+source_url = https://registry.npmjs.org/tree-sitter-go/-/tree-sitter-go-0.25.0.tgz
+source_filename = tree-sitter-go-0.25.0.tgz
+source_hash = f7265544d6b297797dc3675c02b76fb182c177ce29fda10ac1f36e9ab33fd90e
+patch_directory = tree-sitter-go

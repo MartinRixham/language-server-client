@@ -1,0 +1,7 @@
+[wrap-file]
+directory = tree-sitter-ini
+lead_directory_missing = true
+source_url = https://registry.npmjs.org/@lumis-sh/wasm-ini/-/wasm-ini-0.26.6.tgz
+source_filename = wasm-ini-0.26.6.tgz
+source_hash = abb8c56c4b972ddc3fc4f597c746904d2472c22c933dc73cfbc864015b693268
+patch_directory = tree-sitter-ini

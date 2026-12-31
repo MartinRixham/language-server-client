@@ -1,0 +1,7 @@
+[wrap-file]
+directory = tree-sitter-python
+lead_directory_missing = true
+source_url = https://registry.npmjs.org/tree-sitter-python/-/tree-sitter-python-0.25.0.tgz
+source_filename = tree-sitter-python-0.25.0.tgz
+source_hash = 63b76b3fa8181fd79eaad4abcdb21e2babcb504dbfc7710a89934fa456d26096
+patch_directory = tree-sitter-python

@@ -6,3 +6,8 @@ build/
 build-dir/
 repo/
 *.flatpak
+
+# What meson downloads for the wraps
+/grammar/*/
+!/grammar/packagefiles/
+/grammar/.wraplock

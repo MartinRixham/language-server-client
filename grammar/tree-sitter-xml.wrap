@@ -1,0 +1,7 @@
+[wrap-file]
+directory = tree-sitter-xml
+lead_directory_missing = true
+source_url = https://registry.npmjs.org/@lumis-sh/wasm-xml/-/wasm-xml-0.26.7.tgz
+source_filename = wasm-xml-0.26.7.tgz
+source_hash = 6dc89e9b1f202bf7653f612911f3c6cdf535e313610b88eae329f94ec8f0c5d5
+patch_directory = tree-sitter-xml

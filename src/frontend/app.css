@@ -4,6 +4,9 @@
     --code-string:    light-dark(#1b7f4b, #8ff0a4);
     --code-number:    light-dark(#813d9c, #dc8add);
     --code-keyword:   light-dark(#1a5fb4, #99c1f1);
+    --code-function:  light-dark(#9a4a00, #ffbe6f);
+    --code-type:      light-dark(#0f6e74, #7fdbda);
+    --code-property:  light-dark(#7a4b1e, #cdab8f);
 }
 
 .workspace { display: flex; height: 100%; }
@@ -133,5 +136,8 @@
 .colours .string { color: var(--code-string); }
 .colours .number { color: var(--code-number); }
 .colours .keyword { color: var(--code-keyword); }
+.colours .function { color: var(--code-function); }
+.colours .type { color: var(--code-type); }
+.colours .property { color: var(--code-property); }
 
 :root.high-contrast .sidebar { box-shadow: inset -1px 0 var(--border); }
