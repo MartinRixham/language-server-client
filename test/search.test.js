@@ -98,7 +98,7 @@ describe('the search', () => {
     it('opens a file at the match that is chosen', async () => {
         await search.open();
         await search.search('of');
-        await clickFirst(search.textMatches);
+        await clickFirst(search.textMatches.snippets);
         expect(workspace.opened).toEqual([['/project/a.txt', 'a.txt', { line: 4, column: 4, length: 2 }]]);
         expect(win.content).toBe(workspace);
     });
@@ -116,7 +116,7 @@ describe('the search', () => {
         workspace.opens = false;
         await search.open();
         await search.search('of');
-        await clickFirst(search.textMatches);
+        await clickFirst(search.textMatches.snippets);
         expect(win.content).toBe(search);
     });
 

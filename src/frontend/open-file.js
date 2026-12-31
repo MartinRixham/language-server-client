@@ -1,12 +1,15 @@
 import { Binding } from './lib/datum/Datum.js';
 import { loadTemplate } from './lib/files.js';
+import { Menu } from './lib/menu.js';
 
+import { openContextMenu } from './context-menu.js';
 import { loadHighlighter } from './grammar.js';
 import { highlight, languageOf } from './highlight.js';
 import { History } from './history.js';
 import { detectIndent, indentAt, indentLines, unindentLines } from './indent.js';
 import { LineStatus, normalise, statusHtml } from './line-status.js';
 import { moveProblems, placeProblems, problemsHtml } from './problems.js';
+import { symbolAt } from './symbol.js';
 import { linesInView, linesToDraw } from './visible-lines.js';
 
 // Colouring a longer file at every key press would be slow.
@@ -24,6 +27,9 @@ export class OpenFile {
     modified = false;
 
     shown = false;
+
+    // Whether a language server can find where what is in it is used.
+    canFindUsages = false;
 
     // Without the newline that ends the last line, which would look like another
     // line. As in Vim, saving puts it back, or adds it if there was none.
@@ -57,6 +63,8 @@ export class OpenFile {
     #onModified;
 
     #onEdited;
+
+    #onFindUsages;
 
     #saving = Promise.resolve();
 
@@ -101,7 +109,9 @@ export class OpenFile {
 
     // `contents` are as readFile gives them. onModified(file) is called when
     // `modified` changes, and onEdited() whenever the user changes the text.
-    constructor(path, name, { text, etag }, onModified, onEdited) {
+    // onFindUsages(symbol, line, column) is called when the user asks where the
+    // symbol at that place, counted from 0, is used.
+    constructor(path, name, { text, etag }, onModified, onEdited, onFindUsages) {
         this.path = path;
         this.name = name;
         this.#setSaved(text);
@@ -112,6 +122,7 @@ export class OpenFile {
         this.#highlight = (source, from, to) => highlight(source, language, from, to);
         this.#onModified = onModified;
         this.#onEdited = onEdited;
+        this.#onFindUsages = onFindUsages;
     }
 
     // The text as saving would write it, but for how its lines end.
@@ -366,6 +377,7 @@ export class OpenFile {
                 this.#drawNewLines();
             },
             keydown(event, element) { this.#keyDown(event, element); },
+            contextmenu(event, element) { this.#openMenu(event, element); },
             // The text covers the underlines, so they get no events, or tooltips,
             // of their own.
             mousemove(event, element) {
@@ -515,6 +527,39 @@ export class OpenFile {
             this.#statusHtml = html;
             this.#source.closest('.page').querySelector('.line-status').innerHTML = html;
         }
+    }
+
+    // Opens a menu for the symbol that was right-clicked, if there is something to
+    // do with it. It has what WebKit's own has, as that cannot be added to from
+    // here, and is left to open anywhere else.
+    #openMenu(event, element) {
+        // Right-clicking has moved the caret there, unless it was on the selection.
+        const [start, end] = selectionOf(element);
+        const symbol = this.canFindUsages && !this.#composing ? symbolAt(this.#text, start, end, this.name) : null;
+        if (!symbol) return;
+
+        event.preventDefault();
+
+        const command = (label, name) => ({
+            label,
+            action: () => {
+                element.focus({ preventScroll: true });
+                // Letting go of the right button on the selection cleared it.
+                element.setSelectionRange(start, end);
+                document.execCommand(name);
+            },
+        });
+        const { text, line, column } = symbol;
+        const menu = new Menu([
+            [{ label: 'Find Usages', action: () => this.#onFindUsages(text, line, column) }],
+            [
+                ...(start === end ? [] : [command('Cut', 'cut'), command('Copy', 'copy')]),
+                command('Paste', 'paste'),
+                ...(start === end ? [] : [command('Delete', 'delete')]),
+            ],
+            [command('Select All', 'selectAll')],
+        ]);
+        openContextMenu(menu, event.clientX, event.clientY);
     }
 
     #keyDown(event, element) {

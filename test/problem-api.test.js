@@ -112,6 +112,37 @@ describe('finding problems', () => {
         expect(started).toBe(1);
     });
 
+    it('finds usages, in the text as it is changed, if the server can', async () => {
+        use('pull');
+        api.openDocument('/project', path, 1, 'bad\n');
+        expect(await api.findsUsages(path)).toBe(true);
+        api.changeDocument(path, 2, 'one\n bad\n');
+        expect(await api.findUsages('/project', path, 1, 1)).toEqual({
+            files: [{
+                name: 'a (1).c',
+                snippets: [{
+                    line: 1,
+                    lines: ['one', ' bad'],
+                    matches: [{ line: 2, column: 1, length: 3, shownAt: 1 }],
+                }],
+            }],
+            more: false,
+        });
+        await expectAsync(api.findUsages('/project', path, 0, 0)).toBeRejectedWithError('Nothing there');
+    });
+
+    it('finds no usages if the server cannot, or there is none', async () => {
+        use('push');
+        api.openDocument('/project', path, 1, 'bad');
+        expect(await api.findsUsages(path)).toBe(false);
+        expect(await api.findsUsages('/project/a.txt')).toBe(false);
+        await expectAsync(api.findUsages('/project', '/project/a.txt', 0, 0)).toBeRejected();
+
+        use('gone');
+        api.openDocument('/project', path, 1, 'bad');
+        expect(await api.findsUsages(path)).toBe(false);
+    });
+
     it('answers a page that has gone when another asks', async () => {
         use('push');
         const first = api.nextProblems();

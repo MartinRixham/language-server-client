@@ -13,8 +13,10 @@ const EXIT_TIME = 2000;
 
 const METHOD_NOT_FOUND = -32601;
 
-// The server had something better to do, and is to be asked again.
+// The server had something better to do, or was still reading what has changed,
+// and is to be asked again.
 const SERVER_CANCELLED = -32802;
+const CONTENT_MODIFIED = -32801;
 const RETRY_DELAY = 500;
 const MAX_RETRIES = 5;
 
@@ -28,6 +30,7 @@ const CAPABILITIES = {
         // Though it is not shown. Otherwise clangd gives it as problems of their own.
         publishDiagnostics: { versionSupport: true, relatedInformation: true },
         diagnostic: { relatedInformation: true },
+        references: {},
     },
     workspace: {
         workspaceFolders: true,
@@ -36,6 +39,11 @@ const CAPABILITIES = {
 };
 
 const uriOf = (path) => Gio.File.new_for_path(path).get_uri();
+
+// Servers differ in which characters they escape. Null if it is not a file.
+const pathOf = (uri) => Gio.File.new_for_uri(uri).get_path();
+
+const placeOf = ({ line, character }) => ({ line, column: character });
 
 const delay = (time) => new Promise((resolve) => {
     GLib.timeout_add(GLib.PRIORITY_DEFAULT, time, () => {
@@ -46,8 +54,8 @@ const delay = (time) => new Promise((resolve) => {
 
 function problemOf({ range, severity = 1, message, source }) {
     return {
-        start: { line: range.start.line, column: range.start.character },
-        end: { line: range.end.line, column: range.end.character },
+        start: placeOf(range.start),
+        end: placeOf(range.end),
         severity: SEVERITIES[severity],
         // It can be Markdown, in a later version of the protocol.
         message: message?.value ?? message,
@@ -67,8 +75,8 @@ export class LanguageClient {
 
     #onProblems;
 
-    // By path: { version, pushed, pulled }. The last two are the problems that
-    // the server gave without being asked, and when it was.
+    // By path: { version, text, pushed, pulled }. The last two are the problems
+    // that the server gave without being asked, and when it was.
     #documents = new Map();
 
     // What to call with the response to each request, by its id.
@@ -83,6 +91,9 @@ export class LanguageClient {
 
     // Whether it is to be asked for problems.
     #pulls = false;
+
+    // A promise of what the server can do, which is nothing if it fails to start.
+    #capabilities;
 
     // `argv` starts the server. onProblems(path, version, problems) is called
     // with all there are in an open file, each { start, end, severity, message,
@@ -102,7 +113,7 @@ export class LanguageClient {
         this.#process = launcher.spawnv(argv);
 
         this.#listen();
-        this.#initialise(options);
+        this.#capabilities = this.#initialise(options);
     }
 
     async #initialise(options) {
@@ -120,10 +131,11 @@ export class LanguageClient {
         // It may have been stopped meanwhile.
         if (!response.result || !this.running) {
             this.stop();
-            return;
+            return {};
         }
 
-        this.#pulls = !!response.result.capabilities?.diagnosticProvider;
+        const { capabilities = {} } = response.result;
+        this.#pulls = !!capabilities.diagnosticProvider;
 
         const waiting = this.#waiting;
         this.#waiting = null;
@@ -134,10 +146,12 @@ export class LanguageClient {
         }
 
         this.#pullAll();
+
+        return capabilities;
     }
 
     open(path, language, version, text) {
-        this.#documents.set(path, { version, pushed: [], pulled: [] });
+        this.#documents.set(path, { version, text, pushed: [], pulled: [] });
         this.#notify('textDocument/didOpen', {
             textDocument: { uri: uriOf(path), languageId: language, version, text },
         });
@@ -148,8 +162,44 @@ export class LanguageClient {
         return this.#documents.has(path);
     }
 
+    // The text of an open file as the server has it, or undefined if it is not
+    // open.
+    textOf(path) {
+        return this.#documents.get(path)?.text;
+    }
+
+    // Whether the server can find usages, once it has started.
+    async findsUsages() {
+        return !!(await this.#capabilities).referencesProvider;
+    }
+
+    // Where what is at a place in an open file is used, in any file, as
+    // [{ path, start, end }], with its declaration.
+    async findUsages(path, { line, column }) {
+        for (let tries = 0; ; tries++) {
+            const { result, error } = await this.#request('textDocument/references', {
+                textDocument: { uri: uriOf(path) },
+                position: { line, character: column },
+                context: { includeDeclaration: true },
+            });
+
+            if ([SERVER_CANCELLED, CONTENT_MODIFIED].includes(error?.code) && tries < MAX_RETRIES) {
+                await delay(RETRY_DELAY);
+                continue;
+            }
+
+            if (error) {
+                throw new Error(error.message);
+            }
+
+            return (result ?? [])
+                .map(({ uri, range }) => ({ path: pathOf(uri), start: placeOf(range.start), end: placeOf(range.end) }))
+                .filter((usage) => usage.path !== null);
+        }
+    }
+
     change(path, version, text) {
-        this.#documents.get(path).version = version;
+        Object.assign(this.#documents.get(path), { version, text });
         this.#notify('textDocument/didChange', {
             textDocument: { uri: uriOf(path), version },
             contentChanges: [{ text }],
@@ -306,8 +356,7 @@ export class LanguageClient {
     }
 
     #take({ uri, version, diagnostics }) {
-        // Servers differ in which characters they escape.
-        const path = Gio.File.new_for_uri(uri).get_path();
+        const path = pathOf(uri);
         const document = this.#documents.get(path);
 
         // They can be of files that are not open, too.

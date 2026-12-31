@@ -7,10 +7,10 @@ Gio._promisify(Gio.InputStream.prototype, 'read_bytes_async');
 Gio._promisify(Gio.Subprocess.prototype, 'wait_async');
 
 // How many matching lines to find, as more than this is no use to read.
-const MAX_MATCHES = 300;
+export const MAX_MATCHES = 300;
 
 // The lines to give on either side of each match.
-const CONTEXT = 2;
+export const CONTEXT = 2;
 
 // A longer line, as in minified code, is cut to this, from a little before the
 // match.
@@ -104,10 +104,13 @@ function decode(bytes) {
     return new TextDecoder().decode(bytes);
 }
 
-function shorten(text, column) {
-    if (text.length <= MAX_LINE) return text;
+// Where a line is cut from, if it is too long, to show what is at the column.
+export function cutStart(text, column) {
+    return text.length <= MAX_LINE ? 0 : Math.max(0, (column ?? 0) - LEAD);
+}
 
-    const start = Math.max(0, (column ?? 0) - LEAD);
+export function shorten(text, column) {
+    const start = cutStart(text, column);
 
     return text.slice(start, start + MAX_LINE);
 }

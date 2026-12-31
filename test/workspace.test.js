@@ -82,6 +82,8 @@ describe('the workspace', () => {
             openDocument: async () => { },
             changeDocument: async () => { },
             saveDocument: async () => { },
+            findsUsages: async () => true,
+            findUsages: async () => ({ files: [], more: false }),
             stopServers: async () => { },
             nextProblems: () => {
                 const next = hold();
@@ -550,6 +552,114 @@ describe('the workspace', () => {
             await open('/other/a.txt');
             expect(callsOf('stopServers').length).toBe(stops + 1);
             expect(callsOf('openDocument').at(-1).slice(0, 3)).toEqual(['/other', '/other/a.txt', 1]);
+        });
+    });
+
+    describe('finding usages', () => {
+        const path = '/project/a.txt';
+        let menu;
+        let listeners;
+        let opened;
+        let source;
+
+        // Right-clicks with this selected, and returns whether WebKit's own menu
+        // would open.
+        const rightClick = (start, end = start) => {
+            let prevented = false;
+            menu = null;
+            source.setSelectionRange(start, end);
+            opened.source().events.contextmenu({
+                clientX: 1, clientY: 2, preventDefault: () => { prevented = true; },
+            }, source);
+
+            return !prevented;
+        };
+
+        const choose = (value) => listeners.forEach((listener) =>
+            listener({ detail: { id: 'context-menu', type: 'activate', value } }));
+
+        beforeEach(async () => {
+            globalThis.document = {
+                documentElement: {
+                    dataset: {}, style: { getPropertyValue: () => '' }, classList: { contains: () => false },
+                },
+            };
+            window.webkit = { messageHandlers: { appPopup: { postMessage: (message) => { menu = message; } } } };
+            // The menu listens only once, for as long as the page is there.
+            listeners = window.popupListeners ??= [];
+            window.addEventListener = (_, listener) => listeners.push(listener);
+
+            await workspace.restore();
+            opened = await open(path);
+            source = await bind(opened);
+            await settle();
+        });
+
+        afterEach(() => {
+            delete globalThis.document;
+            delete window.webkit;
+            delete window.addEventListener;
+        });
+
+        it('is in the menu of a symbol, with what WebKit has there', () => {
+            expect(rightClick(1)).toBe(false);
+            expect(menu.data.sections).toEqual([['Find Usages'], ['Paste'], ['Select All']]);
+            expect(rightClick(0, 4)).toBe(false);
+            expect(menu.data.sections[1]).toEqual(['Cut', 'Copy', 'Paste', 'Delete']);
+        });
+
+        it('cuts what was selected, though letting go of the button cleared that', () => {
+            let cut = null;
+            document.execCommand = (name) => { cut = [name, source.selectionStart, source.selectionEnd]; };
+            rightClick(0, 4);
+            source.setSelectionRange(2, 2);
+            choose([1, 0]);
+            expect(cut).toEqual(['cut', 0, 4]);
+        });
+
+        it('leaves WebKit its menu if there is no symbol, or no server', () => {
+            expect(rightClick(0, 7)).toBe(true);
+            opened.canFindUsages = false;
+            expect(rightClick(1)).toBe(true);
+            expect(menu).toBe(null);
+        });
+
+        it('shows them for the text as it is, until one is opened', async () => {
+            const match = { line: 1, column: 5, length: 2, shownAt: 5 };
+            api.findUsages = async () => ({
+                files: [{ name: 'b.txt', snippets: [{ line: 1, lines: ['text of'], matches: [match] }] }],
+                more: false,
+            });
+            source.value = 'my text';
+            opened.source().events.input({}, source);
+            rightClick(4);
+            choose([0, 0]);
+            expect(workspace.usages.shown).toBe(true);
+            expect(workspace.usages.title).toBe('Usages of text');
+            await settle();
+
+            const names = calls.map(([name]) => name);
+            expect(names.indexOf('changeDocument')).toBeLessThan(names.indexOf('findUsages'));
+            expect(callsOf('findUsages')).toEqual([['/project', path, 0, 3]]);
+
+            workspace.undo();
+            expect(source.value).toBe('my text');
+
+            const button = { dataset: { index: 0 } };
+            workspace.usages.snippets.list().events.click({ target: { closest: () => button }, detail: 0 });
+            await settle();
+            expect(shownFiles()).toEqual(['/project/b.txt']);
+            expect(workspace.usages.shown).toBe(false);
+        });
+
+        it('goes back to the file when they are closed', async () => {
+            rightClick(1);
+            choose([0, 0]);
+            await settle();
+            source.focused = false;
+            workspace.usages.snippets.list().events.keydown({ key: 'Escape', preventDefault() { } });
+            expect(workspace.usages.shown).toBe(false);
+            expect(source.focused).toBe(true);
         });
     });
 

@@ -1,16 +1,10 @@
-import { Binding } from './lib/datum/Datum.js';
-
-import { escape, highlight, languageOf } from './highlight.js';
-import { closeOnEscape, mark, note, split } from './matches.js';
+import { mark } from './matches.js';
+import { SnippetList } from './snippet-list.js';
 
 // The code that matches.
 export class TextMatches {
 
-    html = '';
-
-    #onOpen;
-
-    #onClose;
+    snippets;
 
     // How many searches there have been.
     #searches = 0;
@@ -18,13 +12,9 @@ export class TextMatches {
     // Whether the last of them is still under way.
     #busy = false;
 
-    // The { path, name, snippet, length } of each button.
-    #found = [];
-
     // onOpen(path, name, { line, column, length }) opens a file at a match.
     constructor(onOpen, onClose) {
-        this.#onOpen = onOpen;
-        this.#onClose = onClose;
+        this.snippets = new SnippetList(onOpen, onClose);
     }
 
     // Whether it finished, and was not cancelled. Until then what was found
@@ -44,17 +34,17 @@ export class TextMatches {
         if (search !== this.#searches) return false;
 
         this.#busy = false;
-        this.#found = [];
 
         if (result?.error) {
-            this.html = note(result.error.message ?? String(result.error));
+            this.snippets.showNote(result.error.message ?? String(result.error));
         }
         else if (!result?.files.length) {
-            this.html = note('No matching code');
+            this.snippets.showNote('No matching code');
         }
         else {
-            const more = result.more ? note('There are more matches than are shown') : '';
-            this.html = result.files.map((file) => this.#section(file, folder, text)).join('') + more;
+            this.snippets.showFiles(withLengths(result.files, text.length), folder,
+                ({ lines }) => mark(lines.join('\n'), text),
+                result.more && 'There are more matches than are shown');
         }
 
         return true;
@@ -68,57 +58,15 @@ export class TextMatches {
             app.api.call('stopSearch');
         }
     }
+}
 
-    #section({ name: path, snippets }, folder, text) {
-        const { directory, name } = split(path);
-        const buttons = snippets.map((snippet) => {
-            this.#found.push({ path: `${folder}/${path}`, name, snippet, length: text.length });
-
-            return this.#button(snippet, name, text, this.#found.length - 1);
-        });
-
-        return `<h2>${escape(name)} <span class="directory">${escape(directory)}</span></h2>${buttons.join('')}`;
-    }
-
-    #button({ line, lines }, name, text, index) {
-        const source = lines.join('\n');
-        const numbers = lines.map((_, i) => line + i).join('\n');
-
-        return `<button class="snippet" data-index="${index}"><span class="numbers">${numbers}</span>`
-            + `<span class="lines"><span class="marks" aria-hidden="true">${mark(source, text)}</span>`
-            + `<span class="colours">${highlight(source, languageOf(name))}</span></span></button>`;
-    }
-
-    // Opens the snippet at the line that was clicked, or at its first match if
-    // it was not with the pointer.
-    #choose(button, event) {
-        const { path, name, snippet, length } = this.#found[button.dataset.index];
-        let place = snippet.matches[0];
-
-        if (event.detail) {
-            const { top, height } = button.querySelector('.lines').getBoundingClientRect();
-            const row = Math.floor((event.clientY - top) / height * snippet.lines.length);
-            const line = snippet.line + Math.min(Math.max(row, 0), snippet.lines.length - 1);
-            place = snippet.matches.find((match) => match.line === line) ?? { line, column: 0, length: 0 };
-        }
-
-        this.#onOpen(path, name, { length, ...place });
-    }
-
-    list = new Binding({
-        update(element) {
-            element.innerHTML = this.html;
-            element.scrollTop = 0;
-        },
-        events: {
-            click(event) {
-                const button = event.target.closest('.snippet');
-
-                if (button) {
-                    this.#choose(button, event);
-                }
-            },
-            keydown(event) { closeOnEscape(event, this.#onClose); },
-        },
-    });
+// Every match is as long as the text that was searched for.
+function withLengths(files, length) {
+    return files.map(({ name, snippets }) => ({
+        name,
+        snippets: snippets.map((snippet) => ({
+            ...snippet,
+            matches: snippet.matches.map((match) => ({ ...match, length })),
+        })),
+    }));
 }

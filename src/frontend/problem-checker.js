@@ -4,7 +4,8 @@ import { worstOf } from './problems.js';
 const CHECK_DELAY = 300;
 
 // Has the launcher's language servers look for problems in the open files, and
-// shows them there. There may be no server for a file, and so none to show.
+// shows them there, and find where what is in them is used. There may be no server
+// for a file, and so none to show.
 export class ProblemChecker {
 
     #folder = null;
@@ -52,6 +53,20 @@ export class ProblemChecker {
 
         const { version, contents } = this.#checks.get(file.path);
         this.#call('openDocument', this.#folder, file.path, version, contents);
+        this.#askWhatItFinds(file);
+    }
+
+    async #askWhatItFinds(file) {
+        file.canFindUsages = !!await this.#call('findsUsages', file.path);
+    }
+
+    // Where what is at a line and column, from 0, of a file is used, as the
+    // launcher gives it.
+    findUsages(file, line, column) {
+        // The place is in the text as it is now.
+        this.#sendChange(this.#checks.get(file.path));
+
+        return app.api.call('findUsages', this.#folder, file.path, line, column);
     }
 
     // Checks a file once the user stops typing in it.

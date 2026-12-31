@@ -241,7 +241,30 @@
 .title > .search { width: 100%; font-weight: 400; }
 
 .file-matches { flex: 1; overflow: auto; padding: 6px; }
+.snippets { height: 100%; }
 .text-matches { box-sizing: border-box; height: 100%; overflow: auto; padding: 0 12px 12px; }
+
+/* Over the file, which is not to be tabbed to. */
+.usages:not([hidden]) {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--view-bg);
+}
+.pages:has(~ section > .usages:not([hidden])) { visibility: hidden; }
+.usages > .snippets { flex: 1; min-height: 0; }
+.text-matches:focus { outline: none; }
+.usages > h1 {
+    flex: none;
+    margin: 0;
+    padding: 12px 20px 0;
+    font-size: inherit;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 
 .matches-note { margin: 12px 8px; color: var(--fg-muted); }
 

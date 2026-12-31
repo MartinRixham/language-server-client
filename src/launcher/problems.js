@@ -3,9 +3,10 @@ import GLib from 'gi://GLib';
 import { findServer } from './find-server.js';
 import { LanguageClient } from './language-client.js';
 import { serverFor } from './language-servers.js';
+import { usageSnippets } from './usages.js';
 
-// What language servers find wrong in the open files. `find` gives what
-// starts a server, or null if there is none.
+// What language servers find wrong in the open files, and where what is in them
+// is used. `find` gives what starts a server, or null if there is none.
 export function problemApi(find = findServer) {
     // A promise of the client for each server that a file has needed, or of null
     // if there is none.
@@ -92,6 +93,28 @@ export function problemApi(find = findServer) {
             if (client?.has(path)) {
                 client.save(path);
             }
+        },
+
+        // Whether usages can be found of what is in an open file. Waits for its
+        // server to start.
+        async findsUsages(path) {
+            const client = await clientFor(path);
+
+            return !!client?.has(path) && client.findsUsages();
+        },
+
+        // Where what is at a line and column, from 0, of an open file is used, as
+        // usageSnippets gives it.
+        async findUsages(folder, path, line, column) {
+            const client = await clientFor(path);
+
+            if (!client?.has(path)) {
+                throw new Error('The language server has gone');
+            }
+
+            const usages = await client.findUsages(path, { line, column });
+
+            return usageSnippets(usages, folder, (used) => client.textOf(used));
         },
 
         // Waits until there are problems to tell of, and then gives

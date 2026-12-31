@@ -1,7 +1,7 @@
 // A language server for the tests, run as a program: it finds a problem wherever
 // a file says "bad". Its argument is how: 'push' tells of them unasked, 'pull'
-// only when asked, and only the second time, 'die' exits at the text "die", and
-// 'gone' exits at once.
+// only when asked, and only the second time, and so with where "bad" is used, 'die'
+// exits at the text "die", and 'gone' exits at once.
 
 import Gio from 'gi://Gio';
 import GioUnix from 'gi://GioUnix';
@@ -21,6 +21,7 @@ const reader = new MessageReader();
 const texts = new Map();
 let ready = false;
 let refused = false;
+let modified = false;
 
 const send = (message) => output.write_all(encodeMessage({ jsonrpc: '2.0', ...message }), null);
 
@@ -52,7 +53,7 @@ const take = (uri, version, text) => {
 };
 
 const handlers = {
-    initialize: () => ({ result: { capabilities: mode === 'pull' ? { diagnosticProvider: {} } : {} } }),
+    initialize: () => ({ result: { capabilities: mode === 'pull' ? { diagnosticProvider: {}, referencesProvider: true } : {} } }),
     initialized: () => {
         send({ id: 'config', method: 'workspace/configuration', params: { items: [{}, {}] } });
     },
@@ -67,6 +68,21 @@ const handlers = {
         }
 
         return { result: { kind: 'full', items: find(uri) } };
+    },
+    'textDocument/references': ({ textDocument: { uri }, position, context }) => {
+        if (!modified) {
+            modified = true;
+
+            return { error: { code: -32801, message: 'Modified' } };
+        }
+
+        const found = find(uri).filter(({ severity }) => severity === 1).map(({ range }) => ({ uri, range }));
+        const isThere = found.some(({ range: { start } }) =>
+            start.line === position.line && start.character === position.character);
+
+        return isThere && context.includeDeclaration
+            ? { result: found }
+            : { error: { code: 1, message: 'Nothing there' } };
     },
     shutdown: () => ({ result: null }),
     exit: () => System.exit(0),

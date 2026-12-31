@@ -7,6 +7,7 @@ import { OpenFile } from './open-file.js';
 import { ProblemChecker } from './problem-checker.js';
 import { SidebarEdge } from './sidebar-edge.js';
 import { Trail } from './trail.js';
+import { Usages } from './usages.js';
 
 // How long the user must stop typing for before changes save themselves.
 const AUTO_SAVE_DELAY = 1000;
@@ -21,6 +22,8 @@ export class Workspace {
     sidebarEdge = new SidebarEdge();
 
     openFiles = [];
+
+    usages = new Usages((path, name, place) => this.open(path, name, place), () => this.#closeUsages());
 
     hint = 'Open a folder to start editing';
 
@@ -144,7 +147,8 @@ export class Workspace {
             file = this.#find(path);
             if (!file) {
                 file = new OpenFile(path, name, contents,
-                    (changed) => this.#fileChanged(changed), () => this.#fileEdited(file));
+                    (changed) => this.#fileChanged(changed), () => this.#fileEdited(file),
+                    (symbol, line, column) => this.#findUsages(file, symbol, line, column));
                 this.openFiles.push(file);
             }
         }
@@ -162,9 +166,24 @@ export class Workspace {
         return true;
     }
 
-    // Gives the focus to the file being edited, if any.
+    // Gives the focus to the usages, if they are shown, or else to the file being
+    // edited, if any.
     focus() {
-        this.#current?.focus();
+        if (this.usages.shown) {
+            this.usages.focus();
+        }
+        else {
+            this.#current?.focus();
+        }
+    }
+
+    #findUsages(file, symbol, line, column) {
+        this.usages.find(symbol, this.fileTree.path, () => this.#problems.findUsages(file, line, column));
+    }
+
+    #closeUsages() {
+        this.usages.close();
+        this.focus();
     }
 
     // Shows the file viewed before this one.
@@ -190,6 +209,8 @@ export class Workspace {
     }
 
     #show(file) {
+        this.usages.close();
+
         if (this.#current) {
             this.#current.shown = false;
         }
@@ -253,12 +274,17 @@ export class Workspace {
         return [...this.openFiles].filter((file) => file.modified);
     }
 
+    // Not in a file that is out of sight.
     undo() {
-        this.#current?.undo();
+        if (!this.usages.shown) {
+            this.#current?.undo();
+        }
     }
 
     redo() {
-        this.#current?.redo();
+        if (!this.usages.shown) {
+            this.#current?.redo();
+        }
     }
 
     async save() {
