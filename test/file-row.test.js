@@ -31,7 +31,7 @@ it('a file row is indented by its depth, and its level counts from one', async (
 it('a file row is not marked as something to expand', () => {
     const element = new FakeElement();
     new FileRow(entry, 0).row().update(element);
-    expect(element.attributes).toEqual({ 'aria-selected': 'false' });
+    expect(element.attributes).toEqual({ tabindex: '-1', 'aria-selected': 'false' });
 });
 
 it('a file row shows its Git status, and stops showing it', () => {

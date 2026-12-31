@@ -1,3 +1,5 @@
+import './fake-frontend.js';
+import { FakeElement } from './fake-element.js';
 import { FileTree } from '../src/frontend/file-tree.js';
 
 const file = (path) => ({ name: path.split('/').pop(), path, directory: false });
@@ -278,5 +280,96 @@ describe('the file tree', () => {
         gitStatus = async () => [{ path: '/project/README.md', status: 'modified' }];
         await tree.refreshStatus();
         expect(tree.treeRows[1].status).toBe('modified');
+    });
+
+    describe('with the keyboard', () => {
+        let elements;
+
+        // Draws the row, as the page would.
+        const draw = async (row) => {
+            const element = new FakeElement();
+            element.focus = () => {
+                elements.forEach((other) => { other.focused = false; });
+                element.focused = true;
+                tree.tree().events.focusin({ target: element });
+            };
+            elements.set(row, element);
+            await row.row().init(element);
+        };
+
+        const focused = () => [...elements.keys()].find((row) => elements.get(row).focused)?.path;
+
+        const tabStops = () => [...elements.keys()].filter((row) => row.tabStop).map((row) => row.path);
+
+        const press = async (key, more = {}) => {
+            const target = [...elements.values()].find((element) => element.focused);
+            let prevented = false;
+            tree.tree().events.keydown({ key, target, preventDefault: () => { prevented = true; }, ...more });
+            await settle();
+
+            return prevented;
+        };
+
+        beforeEach(async () => {
+            elements = new Map();
+            // Drawing a row loads its icons.
+            const { call } = app.api;
+            app.api.call = async (name, path) => (name === 'icon' ? path : call(name, path));
+            await Promise.all(tree.treeRows.map(draw));
+        });
+
+        it('starts at the first row, and has one tab stop', () => {
+            expect(tabStops()).toEqual(['/project/src']);
+            tree.treeRows[1].focus();
+            expect(tabStops()).toEqual(['/project/README.md']);
+        });
+
+        it('moves up and down, into open directories, and stops at the ends', async () => {
+            const [src] = tree.treeRows;
+            src.focus();
+            expect(await press('ArrowUp')).toBe(true);
+            expect(focused()).toBe('/project/src');
+
+            await press('Enter');
+            await Promise.all(src.children.map(draw));
+            const visited = [];
+            for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp']) {
+                await press(key);
+                visited.push(focused());
+            }
+
+            expect(visited).toEqual(['/project/src/html', '/project/src/app.js',
+                '/project/README.md', '/project/README.md', '/project/src/app.js']);
+        });
+
+        it('opens and closes a directory with Enter, but not while it is held', async () => {
+            const [src] = tree.treeRows;
+            src.focus();
+            await press('Enter');
+            expect(src.expanded).toBe(true);
+            await press('Enter', { repeat: true });
+            expect(src.expanded).toBe(true);
+            await press('Enter');
+            expect(src.expanded).toBe(false);
+            expect(focused()).toBe('/project/src');
+        });
+
+        it('opens a file with Enter, which goes no further', async () => {
+            tree.treeRows[1].focus();
+            expect(await press('Enter')).toBe(true);
+            expect(opened).toEqual([['/project/README.md', 'README.md']]);
+        });
+
+        it('leaves other keys, and shortcuts, alone', async () => {
+            tree.treeRows[0].focus();
+            expect(await press('a')).toBe(false);
+            expect(await press('ArrowDown', { altKey: true })).toBe(false);
+            expect(focused()).toBe('/project/src');
+        });
+
+        it('gets the focus at the selected file', async () => {
+            await tree.select('/project/README.md');
+            expect(tabStops()).toEqual(['/project/README.md']);
+        });
     });
 });

@@ -11,6 +11,9 @@ export class FileRow {
 
     selected = false;
 
+    // Whether Tab stops at this row, as it does at only one in the tree.
+    tabStop = false;
+
     modified = false;
 
     // In Git; null if it has not changed.
@@ -38,6 +41,16 @@ export class FileRow {
 
     focus() {
         this.#element?.focus();
+    }
+
+    // Whether the row is drawn by this element.
+    isAt(element) {
+        return this.#element === element;
+    }
+
+    // As a click on it.
+    activate() {
+        this.#onActivate();
     }
 
     // Scrolls the tree, if need be, to show the row.
@@ -69,8 +82,9 @@ export class FileRow {
         update(element) {
             element.classList.toggle('modified', this.modified);
             showStatus(element, this.#name, this.status);
+            element.setAttribute('tabindex', this.tabStop ? 0 : -1);
             element.setAttribute('aria-selected', String(this.selected));
         },
-        click() { this.#onActivate(); },
+        click() { this.activate(); },
     });
 }

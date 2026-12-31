@@ -36,19 +36,19 @@ it('a directory row shows its state, and stops showing it', () => {
         return [[...element.classes], element.attributes];
     };
 
-    const plain = [[], { 'aria-selected': 'false', 'aria-expanded': 'false' }];
+    const plain = [[], { tabindex: '-1', 'aria-selected': 'false', 'aria-expanded': 'false' }];
     expect(shown()).toEqual(plain);
 
     row.expanded = true;
-    expect(shown()).toEqual([['expanded'], { 'aria-selected': 'false', 'aria-expanded': 'true' }]);
+    expect(shown()).toEqual([['expanded'], { tabindex: '-1', 'aria-selected': 'false', 'aria-expanded': 'true' }]);
     row.expanded = false;
 
     row.selected = true;
-    expect(shown()).toEqual([[], { 'aria-selected': 'true', 'aria-expanded': 'false' }]);
+    expect(shown()).toEqual([[], { tabindex: '-1', 'aria-selected': 'true', 'aria-expanded': 'false' }]);
     row.selected = false;
 
     row.modified = true;
-    expect(shown()).toEqual([['modified'], { 'aria-selected': 'false', 'aria-expanded': 'false' }]);
+    expect(shown()).toEqual([['modified'], { tabindex: '-1', 'aria-selected': 'false', 'aria-expanded': 'false' }]);
     row.modified = false;
 
     expect(shown()).toEqual(plain);

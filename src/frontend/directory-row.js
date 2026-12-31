@@ -19,6 +19,9 @@ export class DirectoryRow {
 
     selected = false;
 
+    // Whether Tab stops at this row, as it does at only one in the tree.
+    tabStop = false;
+
     modified = false;
 
     // In Git; null if it has not changed.
@@ -48,6 +51,11 @@ export class DirectoryRow {
         this.#element?.focus();
     }
 
+    // Whether the row is drawn by this element.
+    isAt(element) {
+        return this.#element === element;
+    }
+
     row = new Binding({
         async init(element) {
             this.#element = element;
@@ -69,13 +77,15 @@ export class DirectoryRow {
             element.classList.toggle('expanded', this.expanded);
             element.classList.toggle('modified', this.modified);
             showStatus(element, this.name, this.status);
+            element.setAttribute('tabindex', this.tabStop ? 0 : -1);
             element.setAttribute('aria-selected', String(this.selected));
             element.setAttribute('aria-expanded', String(this.expanded));
         },
-        click() { this.#toggle(); },
+        click() { this.activate(); },
     });
 
-    #toggle() {
+    // Opens or closes the directory, as a click on it.
+    activate() {
         if (this.expanded) {
             this.#collapse();
         }

@@ -1,4 +1,4 @@
-import { Text } from './lib/datum/Datum.js';
+import { Binding, Text } from './lib/datum/Datum.js';
 import { loadTemplate } from './lib/files.js';
 
 import { DirectoryRow } from './directory-row.js';
@@ -16,6 +16,9 @@ export class FileTree {
     #onError;
 
     #selected = null;
+
+    // The row that has the focus, or gets it when the tree does.
+    #current = null;
 
     #modified = new Set();
 
@@ -39,6 +42,55 @@ export class FileTree {
 
     folderName = new Text(() => this.folder);
 
+    tree = new Binding({
+        events: {
+            focusin({ target }) {
+                const row = [...this.#allRows()].find((found) => found.isAt(target));
+
+                if (row) {
+                    this.#setCurrent(row);
+                }
+            },
+            keydown(event) { this.#keyDown(event); },
+        },
+    });
+
+    #keyDown(event) {
+        if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+
+        const rows = [...this.#allRows()];
+        const index = rows.findIndex((row) => row.isAt(event.target));
+        if (index < 0) return;
+
+        if (event.key === 'ArrowUp') {
+            rows[index - 1]?.focus();
+        }
+        else if (event.key === 'ArrowDown') {
+            rows[index + 1]?.focus();
+        }
+        else if (event.key === 'Enter') {
+            // Holding it down would open and close a directory over and over.
+            if (!event.repeat) {
+                rows[index].activate();
+            }
+        }
+        else {
+            return;
+        }
+
+        // Or the tree would scroll, or Enter reach the file it opened.
+        event.preventDefault();
+    }
+
+    #setCurrent(row) {
+        if (this.#current) {
+            this.#current.tabStop = false;
+        }
+
+        this.#current = row;
+        row.tabStop = true;
+    }
+
     async openFolder({ path, name }) {
         this.folder = name;
         this.#path = path;
@@ -53,6 +105,10 @@ export class FileTree {
             // Unless yet another folder was opened meanwhile.
             if (this.folder === name && !this.treeRows.length) {
                 this.treeRows.push(...rows);
+
+                if (rows.length) {
+                    this.#setCurrent(rows[0]);
+                }
             }
         });
     }
@@ -81,6 +137,7 @@ export class FileTree {
             if (!row) return;
 
             if (row.path === path) {
+                this.#setCurrent(row);
                 row.reveal();
                 return;
             }
