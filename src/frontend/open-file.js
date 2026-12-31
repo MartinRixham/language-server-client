@@ -6,6 +6,7 @@ import { highlight, languageOf } from './highlight.js';
 import { History } from './history.js';
 import { detectIndent, indentAt, indentLines, unindentLines } from './indent.js';
 import { LineStatus, normalise, statusHtml } from './line-status.js';
+import { linesInView, linesToDraw } from './visible-lines.js';
 
 // Colouring a longer file at every key press would be slow.
 const MAX_HIGHLIGHTED = 100_000;
@@ -36,8 +37,18 @@ export class OpenFile {
 
     #indent;
 
-    // From text to HTML: by patterns, until any grammar has loaded.
+    // From text, and where to start and end in it, to HTML: by patterns, until
+    // any grammar has loaded.
     #highlight;
+
+    // The text's lines.
+    #lines = [];
+
+    // Which of them are drawn in colour, as [first, end].
+    #drawn = [0, 0];
+
+    // Notices when the page is shown, or has room for more lines.
+    #resizes = new ResizeObserver(() => this.#drawNewLines());
 
     #onModified;
 
@@ -79,7 +90,7 @@ export class OpenFile {
         this.#etag = etag;
         this.#indent = detectIndent(this.#text);
         const language = languageOf(name);
-        this.#highlight = (source) => highlight(source, language);
+        this.#highlight = (source, from, to) => highlight(source, language, from, to);
         this.#onModified = onModified;
         this.#onEdited = onEdited;
     }
@@ -222,6 +233,8 @@ export class OpenFile {
             element.setAttribute('aria-label', this.name);
             element.setSelectionRange(0, 0);
             this.#render();
+            this.#resizes.disconnect();
+            this.#resizes.observe(element);
             this.#loadGrammar();
             if (this.#wantsFocus) this.focus();
         },
@@ -254,6 +267,7 @@ export class OpenFile {
                 const page = element.closest('.page');
                 page.style.setProperty('--scroll-x', `${-element.scrollLeft}px`);
                 page.style.setProperty('--scroll-y', `${-element.scrollTop}px`);
+                this.#drawNewLines();
             },
             keydown(event, element) { this.#keyDown(event, element); },
         },
@@ -306,25 +320,63 @@ export class OpenFile {
         const highlighter = await loadHighlighter(this.name);
         if (highlighter) {
             this.#highlight = highlighter;
-            this.#render();
+            this.#drawColours();
         }
     }
 
     #render() {
         const page = this.#source.closest('.page');
-        const long = this.#text.length > MAX_HIGHLIGHTED;
-        page.classList.toggle('plain', long);
-        // Some grammars need the last line to end too. The copy looks the same.
-        page.querySelector('.colours').innerHTML = long ? '' : this.#highlight(`${this.#text}\n`);
+        this.#lines = this.#text.split('\n');
+        this.#drawColours();
 
         const numbers = page.querySelector('.line-numbers');
-        const count = this.#text.split('\n').length;
+        const count = this.#lines.length;
         if (Number(numbers.dataset.count) !== count) {
             numbers.dataset.count = count;
             numbers.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n');
         }
 
         this.#renderStatus();
+    }
+
+    // Draws the lines in view, and some around them, in colour. The rest would
+    // take most of the time, at every key press.
+    #drawColours() {
+        const page = this.#source.closest('.page');
+        const colours = page.querySelector('.colours');
+        const long = this.#text.length > MAX_HIGHLIGHTED;
+        page.classList.toggle('plain', long);
+
+        if (long) {
+            colours.innerHTML = '';
+            return;
+        }
+
+        const [first, end] = linesToDraw(this.#linesInView(), this.#lines.length);
+        this.#drawn = [first, end];
+
+        const from = lengthOf(this.#lines.slice(0, first));
+        const to = from + lengthOf(this.#lines.slice(first, end));
+
+        // Empty lines take the place of those before, to lay out as the
+        // textarea does. Some grammars need the last line to end too. The copy
+        // looks the same.
+        colours.innerHTML = '\n'.repeat(first) + this.#highlight(`${this.#text}\n`, from, to);
+    }
+
+    // Draws again if any line now in view is not drawn.
+    #drawNewLines() {
+        if (this.#text.length > MAX_HIGHLIGHTED) return;
+
+        const [first, end] = this.#linesInView();
+
+        if (first < this.#drawn[0] || end > this.#drawn[1]) {
+            this.#drawColours();
+        }
+    }
+
+    #linesInView() {
+        return linesInView(this.#source, this.#lines.length);
     }
 
     #renderStatus() {
@@ -386,6 +438,11 @@ export class OpenFile {
 
 function selectionOf({ selectionStart, selectionEnd }) {
     return [selectionStart, selectionEnd];
+}
+
+// How much of the text the lines are, with the newline that ends each.
+function lengthOf(lines) {
+    return lines.reduce((length, line) => length + line.length + 1, 0);
 }
 
 // Types over the focused textarea's selection.

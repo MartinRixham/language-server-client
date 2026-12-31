@@ -53,6 +53,12 @@ export class FakeElement {
         return this.#children.get(selector) ?? null;
     }
 
+    scrollTop = 0;
+
+    clientHeight = 200;
+
+    scrollHeight = 200;
+
     selectionStart = 0;
 
     selectionEnd = 0;

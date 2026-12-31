@@ -78,7 +78,7 @@ function replace(text, start, old, replacement) {
 }
 
 // The one replacement that makes `from` into `to`.
-function difference(from, to) {
+export function difference(from, to) {
     const shorter = Math.min(from.length, to.length);
     let start = 0;
 

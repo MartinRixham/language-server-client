@@ -16,4 +16,5 @@ import './line-status.test.js';
 import './sidebar.test.js';
 import './sidebar-edge.test.js';
 import './trail.test.js';
+import './visible-lines.test.js';
 import './workspace.test.js';

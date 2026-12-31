@@ -89,19 +89,27 @@ function kindOf({ comment, string, keyword, number, word }, keywords) {
 }
 
 // The text as HTML, with what is coloured in <span class="comment"> and so on.
-export function highlight(text, definition) {
-    if (!definition) return escape(text);
+// Only what is between `from` and `to` is returned, though what comes before
+// can decide its colours.
+export function highlight(text, definition, from = 0, to = text.length) {
+    if (!definition) return escape(text.slice(from, to));
 
     let html = '';
-    let end = 0;
+    let end = from;
 
     for (const match of text.matchAll(definition.pattern)) {
+        if (match.index >= to) break;
+
+        const matchEnd = Math.min(match.index + match[0].length, to);
+        if (matchEnd <= from) continue;
+
         const kind = kindOf(match.groups, definition.keywords);
         if (kind) {
-            html += `${escape(text.slice(end, match.index))}<span class="${kind}">${escape(match[0])}</span>`;
-            end = match.index + match[0].length;
+            const start = Math.max(match.index, from);
+            html += `${escape(text.slice(end, start))}<span class="${kind}">${escape(text.slice(start, matchEnd))}</span>`;
+            end = matchEnd;
         }
     }
 
-    return html + escape(text.slice(end));
+    return html + escape(text.slice(end, to));
 }

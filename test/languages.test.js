@@ -23,13 +23,17 @@ const ready = runtime.Parser.init({
 
 const highlighters = new Map();
 
-function highlight(name, text) {
+function create(grammar) {
+    return createHighlighter(runtime, runtime.Language.loadSync(compile(grammar.parser)),
+        grammar.queries.map((file) => new TextDecoder().decode(read(file))));
+}
+
+function highlight(name, text, ...range) {
     const grammar = grammarOf(name);
     if (!highlighters.has(grammar)) {
-        highlighters.set(grammar, createHighlighter(runtime, runtime.Language.loadSync(compile(grammar.parser)),
-            grammar.queries.map((file) => new TextDecoder().decode(read(file)))));
+        highlighters.set(grammar, create(grammar));
     }
-    return highlighters.get(grammar)(text);
+    return highlighters.get(grammar)(text, ...range);
 }
 
 // The coloured parts of the text, as 'kind:text'.
@@ -115,4 +119,20 @@ it('leaves code in a string in its own colours', async () => {
     expect(highlight('a.kt', 'val a = "a${b}c"')).toContain('</span>${b}<span');
     expect(highlight('a.py', 'f"a{b}c"')).toContain('</span>{b}<span');
     expect(highlight('a.php', '<?php "a $b c";')).toContain('</span>$b<span');
+});
+
+it('colours a text that has changed as it would a new one', async () => {
+    await ready;
+    const texts = ['let a = 1;\nf("é😀");\n', 'let a = 1;\n/* f("é😀");\n', 'let a = 1;\n/* f("é😀"); */\ng(2);\n', 'g(2);\n', ''];
+    for (const text of texts) {
+        expect(highlight('a.js', text)).toBe(create(grammarOf('a.js'))(text));
+    }
+});
+
+it('colours part of a text as it is in the whole', async () => {
+    await ready;
+    const text = 'f(1);\nlet a = `b\nc${d}\ne`;\ng(2);\n';
+    const from = text.indexOf('c${');
+    expect(highlight('a.js', text, from, text.indexOf('g('))).toBe(
+        '<span class="string">c</span>${d}<span class="string">\ne`</span>;\n');
 });

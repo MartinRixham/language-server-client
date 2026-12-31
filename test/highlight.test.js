@@ -9,3 +9,11 @@ it('highlights code, and escapes it', () => {
     expect(highlight('<p>it\'s</p>', languageOf('x.html'))).toBe(
         '<span class="keyword">&lt;p</span><span class="keyword">&gt;</span>it\'s<span class="keyword">&lt;/p</span><span class="keyword">&gt;</span>');
 });
+
+it('highlights part of a text as it is in the whole', () => {
+    const javascript = languageOf('x.js');
+    expect(highlight('/* a\nb */ if (1)\nif', javascript, 5, 16)).toBe(
+        '<span class="comment">b */</span> <span class="keyword">if</span> (<span class="number">1</span>)');
+    expect(highlight('`a\nb`', javascript, 0, 3)).toBe('<span class="string">`a\n</span>');
+    expect(highlight('<a>\n<b>', null, 4, 7)).toBe('&lt;b&gt;');
+});

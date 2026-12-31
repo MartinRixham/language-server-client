@@ -2,6 +2,7 @@
 // parsers, which are not in the repository, so there may be none to load.
 
 import { escape } from './highlight.js';
+import { difference } from './history.js';
 
 // A grammar's own queries, and those here to add to them.
 const theirs = (language, file = 'highlights') => `tree-sitter/${language}/queries/${file}.scm`;
@@ -79,27 +80,29 @@ function kindOf(name) {
     return KINDS.get(name) ?? KINDS.get(name.split('.')[0]) ?? null;
 }
 
-// The text as HTML, coloured by `captures`, each a { name, start, end }, with
-// one inside another after it. That is drawn over the other, even in no colour.
-export function colour(text, captures) {
-    const kinds = new Array(text.length).fill(null);
+// The text between `from` and `to` as HTML, coloured by `captures`, each a
+// { name, start, end }, with one inside another after it. That is drawn over the
+// other, even in no colour.
+export function colour(text, captures, from = 0, to = text.length) {
+    const kinds = new Array(to - from).fill(null);
     let last = null;
     for (const capture of captures) {
         const { name, start, end } = capture;
         const kind = kindOf(name);
         if (kind !== null || start !== last?.start || end !== last.end) {
-            kinds.fill(kind, start, end);
+            // A negative index would count from the end.
+            kinds.fill(kind, Math.max(start - from, 0), Math.max(end - from, 0));
         }
         last = capture;
     }
 
     let html = '';
-    for (let start = 0, end; start < text.length; start = end) {
+    for (let start = 0, end; start < kinds.length; start = end) {
         const kind = kinds[start];
         end = start + 1;
-        while (end < text.length && kinds[end] === kind) end++;
+        while (end < kinds.length && kinds[end] === kind) end++;
 
-        const code = escape(text.slice(start, end));
+        const code = escape(text.slice(from + start, from + end));
         html += kind ? `<span class="${kind}">${code}</span>` : code;
     }
     return html;
@@ -113,8 +116,37 @@ async function loadRuntime() {
     return module;
 }
 
-// A function from text to HTML, for a language and the text of its queries.
-export function createHighlighter({ Parser, Query }, language, queries) {
+// Where an index into the text is, as Tree-sitter has it.
+function pointAt(text, index) {
+    let row = 0;
+    let start = 0;
+
+    for (let end; (end = text.indexOf('\n', start)) >= 0 && end < index; start = end + 1) {
+        row++;
+    }
+
+    return { row, column: index - start };
+}
+
+// What to tell a tree of the change from one text to another.
+function editBetween(from, to) {
+    const { start, removed, inserted } = difference(from, to);
+    const oldEnd = start + removed.length;
+    const newEnd = start + inserted.length;
+
+    return {
+        startIndex: start,
+        oldEndIndex: oldEnd,
+        newEndIndex: newEnd,
+        startPosition: pointAt(from, start),
+        oldEndPosition: pointAt(from, oldEnd),
+        newEndPosition: pointAt(to, newEnd),
+    };
+}
+
+// A function from text to HTML, for a language and the text of its queries. It
+// takes where in the text to start and end, too, to return only that part.
+export function createHighlighter({ Parser, Query, Edit }, language, queries) {
     const query = new Query(language, queries.join('\n'));
     // Some patterns are for names that are not local variables, which the
     // runtime cannot tell, and would take for any name.
@@ -125,15 +157,34 @@ export function createHighlighter({ Parser, Query }, language, queries) {
     const parser = new Parser();
     parser.setLanguage(language);
 
-    return (text) => {
-        const tree = parser.parse(text);
+    // The last text and its tree, as parsing the next is quick if little of it
+    // has changed.
+    let parsed = '';
+    let tree = null;
+
+    function parse(text) {
+        if (tree && text === parsed) return;
+
+        const old = tree;
+        tree = null;
+
         try {
-            return colour(text, query.captures(tree.rootNode).map(({ name, node }) =>
-                ({ name, start: node.startIndex, end: node.endIndex })));
+            old?.edit(new Edit(editBetween(parsed, text)));
+            tree = parser.parse(text, old);
+            parsed = text;
         }
         finally {
-            tree.delete();   // it is in WebAssembly's memory, which is not collected
+            old?.delete();   // it is in WebAssembly's memory, which is not collected
         }
+    }
+
+    return (text, from = 0, to = text.length) => {
+        parse(text);
+
+        const captures = query.captures(tree.rootNode, { startIndex: from, endIndex: to });
+
+        return colour(text, captures.map(({ name, node }) =>
+            ({ name, start: node.startIndex, end: node.endIndex })), from, to);
     };
 }
 
