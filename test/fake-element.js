@@ -51,7 +51,22 @@ export class FakeElement {
         return this.#children.get(selector) ?? null;
     }
 
-    setSelectionRange() { }
+    selectionStart = 0;
+
+    selectionEnd = 0;
+
+    setSelectionRange(start, end) {
+        this.selectionStart = start;
+        this.selectionEnd = end;
+    }
+
+    setRangeText(text, start, end) {
+        this.value = this.value.slice(0, start) + text + this.value.slice(end);
+    }
+
+    blur() {
+        this.focused = false;
+    }
 
     focus() {
         this.focused = true;

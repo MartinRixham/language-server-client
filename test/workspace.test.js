@@ -57,7 +57,7 @@ describe('the workspace', () => {
     const type = async (opened, text) => {
         const source = await bind(opened);
         source.value = text;
-        opened.source().events.input(null, source);
+        opened.source().events.input({}, source);
     };
 
     beforeEach(() => {
@@ -362,6 +362,116 @@ describe('the workspace', () => {
             expect(callsOf('writeFile').at(-1)).toEqual([a.path, 'changed', null]);
             expect(a.modified).toBe(false);
             expect(toasts()).toEqual([]);
+        });
+    });
+
+    describe('undoing and redoing', () => {
+        let a;
+        let source;
+
+        beforeEach(async () => {
+            await workspace.restore();
+            a = await open('/project/a.txt');
+            source = await bind(a);
+        });
+
+        // As WebKit would, a character at a time, at the end.
+        const press = (characters) => {
+            const { events } = a.source();
+
+            for (const data of characters) {
+                const event = { inputType: 'insertText', data };
+                source.setSelectionRange(source.value.length, source.value.length);
+                events.beforeinput(event, source);
+                source.value += data;
+                source.setSelectionRange(source.value.length, source.value.length);
+                events.input(event, source);
+            }
+        };
+
+        it('undoes typing a word at a time, and redoes it', () => {
+            const text = source.value;
+            press(' one two');
+
+            workspace.undo();
+            expect(source.value).toBe(`${text} one `);
+            workspace.undo();
+            expect(source.value).toBe(`${text} `);
+            workspace.undo();
+            workspace.undo();
+            expect(source.value).toBe(text);
+            expect(source.focused).toBe(true);
+            expect(a.modified).toBe(false);
+            expect(header.shown).toEqual(['a.txt', false]);
+
+            for (let i = 0; i < 4; i++) workspace.redo();
+            expect(source.value).toBe(`${text} one two`);
+            expect(a.modified).toBe(true);
+        });
+
+        it('saves the text as undone', async () => {
+            const text = source.value;
+            press('!');
+            await workspace.save();
+            workspace.undo();
+            expect(a.modified).toBe(true);
+
+            await workspace.save();
+            expect(callsOf('writeFile').map(([, written]) => written)).toEqual([`${text}!`, text]);
+        });
+
+        it('undoes changes only to the file that is shown', async () => {
+            press('!');
+            const changed = source.value;
+            await bind(await open('/project/b.txt'));
+            workspace.undo();
+            expect(source.value).toBe(changed);
+
+            await open('/project/a.txt');
+            workspace.undo();
+            expect(a.modified).toBe(false);
+        });
+
+        it('undoes what an input method composed at once, and not while it does', () => {
+            const text = source.value;
+            const { events } = a.source();
+            const compose = (data, inputType) => {
+                events.beforeinput({ inputType }, source);
+                source.value = text + data;
+                source.setSelectionRange(source.value.length, source.value.length);
+                events.input({ inputType, data }, source);
+            };
+
+            source.setSelectionRange(text.length, text.length);
+            events.compositionstart({}, source);
+            compose('´', 'insertCompositionText');
+            workspace.undo();
+            expect(source.value).toBe(`${text}´`);
+            compose('é', 'insertFromComposition');
+            events.compositionend({}, source);
+
+            workspace.undo();
+            expect(source.value).toBe(text);
+        });
+
+        it('undoes in place of WebKit', () => {
+            const text = source.value;
+            press('!');
+
+            for (const [inputType, expected] of [['historyUndo', text], ['historyRedo', `${text}!`]]) {
+                const event = { inputType, preventDefault: jasmine.createSpy() };
+                a.source().events.beforeinput(event, source);
+                expect(event.preventDefault).toHaveBeenCalled();
+                expect(source.value).toBe(expected);
+            }
+        });
+
+        it('does nothing if there is no file, or nothing to undo', () => {
+            const { value } = source;
+            workspace.undo();
+            workspace.redo();
+            expect(source.value).toBe(value);
+            expect(() => new Workspace(header).undo()).not.toThrow();
         });
     });
 

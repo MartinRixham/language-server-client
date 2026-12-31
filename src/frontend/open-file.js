@@ -3,6 +3,7 @@ import { loadTemplate } from './lib/files.js';
 
 import { loadHighlighter } from './grammar.js';
 import { highlight, languageOf } from './highlight.js';
+import { History } from './history.js';
 import { detectIndent, indentAt, indentLines, unindentLines } from './indent.js';
 
 // Colouring a longer file at every key press would be slow.
@@ -10,7 +11,7 @@ const MAX_HIGHLIGHTED = 100_000;
 
 // A file being edited. Its text is in a textarea, whose own characters are
 // transparent, over a copy of them in colour. Each file has a textarea to
-// itself, which keeps its undo history, selection and scroll position.
+// itself, which keeps its selection and scroll position.
 export class OpenFile {
 
     path;
@@ -43,6 +44,17 @@ export class OpenFile {
 
     #source = null;
 
+    #history = new History();
+
+    // The selection before the change being made.
+    #selection = [0, 0];
+
+    // Whether an input method is still composing what the user types.
+    #composing = false;
+
+    // Whether #edit is making a change, which it notes as a whole.
+    #editing = false;
+
     #wantsFocus = false;
 
     // `contents` are as readFile gives them. onModified(file) is called when
@@ -67,6 +79,30 @@ export class OpenFile {
     focus() {
         this.#wantsFocus = !this.#source;
         this.#source?.focus();
+    }
+
+    undo() {
+        this.#apply(() => this.#history.undo());
+    }
+
+    redo() {
+        this.#apply(() => this.#history.redo());
+    }
+
+    // Makes the change that `take` takes from the history, if any.
+    #apply(take) {
+        const element = this.#source;
+        if (!element || this.#composing) return;
+
+        const change = take();
+        if (!change) return;
+
+        element.setRangeText(change.text, change.start, change.end);
+        element.setSelectionRange(...change.selection);
+        // Focusing it scrolls to the selection, but only if it was not focused.
+        element.blur();
+        element.focus();
+        this.#textChanged(element);
     }
 
     // Saves the file, after any save under way. False if it was not, as
@@ -112,12 +148,30 @@ export class OpenFile {
             if (this.#wantsFocus) this.focus();
         },
         events: {
-            input(_, element) {
-                this.#text = element.value;
-                this.#render();
-                this.#updateModified();
-                this.#onEdited();
+            beforeinput(event, element) {
+                // WebKit's own undo is not only for this file.
+                if (event.inputType === 'historyUndo') {
+                    event.preventDefault();
+                    this.undo();
+                }
+                else if (event.inputType === 'historyRedo') {
+                    event.preventDefault();
+                    this.redo();
+                }
+                else if (!this.#editing) {
+                    this.#selection = selectionOf(element);
+                }
             },
+            input(event, element) {
+                if (!this.#editing) {
+                    this.#record(element, this.#kindOf(event));
+                }
+            },
+            compositionstart() {
+                this.#composing = true;
+                this.#history.endStep();
+            },
+            compositionend() { this.#composing = false; },
             scroll(_, element) {
                 const page = element.closest('.page');
                 page.style.setProperty('--scroll-x', `${-element.scrollLeft}px`);
@@ -126,6 +180,49 @@ export class OpenFile {
             keydown(event, element) { this.#keyDown(event, element); },
         },
     });
+
+    // What kind of change the user made, for the history to join it to others of
+    // its kind, or null if it stands alone. Typing is undone a word at a time.
+    #kindOf({ inputType, data }) {
+        if (this.#composing || inputType === 'insertFromComposition') return 'composition';
+
+        if (inputType === 'insertText' && data?.length === 1) {
+            const [start] = this.#selection;
+
+            if (/\S/.test(data) && /\s/.test(this.#text[start - 1] ?? '')) {
+                this.#history.endStep();
+            }
+
+            return 'typing';
+        }
+
+        return ['deleteContentBackward', 'deleteContentForward'].includes(inputType) ? inputType : null;
+    }
+
+    // Has `change` change the text and selection, as one step to undo.
+    #edit(element, change) {
+        this.#selection = selectionOf(element);
+        this.#editing = true;
+        try {
+            change();
+        }
+        finally {
+            this.#editing = false;
+        }
+        this.#record(element);
+    }
+
+    #record(element, kind = null) {
+        this.#history.record(this.#text, element.value, this.#selection, selectionOf(element), kind);
+        this.#textChanged(element);
+    }
+
+    #textChanged(element) {
+        this.#text = element.value;
+        this.#render();
+        this.#updateModified();
+        this.#onEdited();
+    }
 
     async #loadGrammar() {
         const highlighter = await loadHighlighter(this.name);
@@ -156,7 +253,7 @@ export class OpenFile {
 
         if (event.key === 'Enter') {
             event.preventDefault();
-            insert(`\n${indentAt(value, start)}`);
+            this.#edit(element, () => insert(`\n${indentAt(value, start)}`));
         }
         else if (event.key === 'Tab') {
             event.preventDefault();
@@ -164,7 +261,7 @@ export class OpenFile {
                 this.#shiftLines(element, event.shiftKey ? unindentLines : indentLines);
             }
             else {
-                insert(this.#indent);
+                this.#edit(element, () => insert(this.#indent));
             }
         }
     }
@@ -182,21 +279,26 @@ export class OpenFile {
         const changed = change(lines, this.#indent);
         if (changed === lines) return;
 
-        element.setSelectionRange(from, to);
-        insert(changed);
+        this.#edit(element, () => {
+            element.setSelectionRange(from, to);
+            insert(changed);
 
-        if (start === end) {
-            const caret = Math.max(from, start + changed.length - lines.length);
-            element.setSelectionRange(caret, caret);
-        }
-        else {
-            element.setSelectionRange(from, from + changed.length);
-        }
+            if (start === end) {
+                const caret = Math.max(from, start + changed.length - lines.length);
+                element.setSelectionRange(caret, caret);
+            }
+            else {
+                element.setSelectionRange(from, from + changed.length);
+            }
+        });
     }
 }
 
-// Types over the focused textarea's selection. Unlike setting its value, this
-// can be undone.
+function selectionOf({ selectionStart, selectionEnd }) {
+    return [selectionStart, selectionEnd];
+}
+
+// Types over the focused textarea's selection.
 function insert(text) {
     document.execCommand(text ? 'insertText' : 'delete', false, text);
 }

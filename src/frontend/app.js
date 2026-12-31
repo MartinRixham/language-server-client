@@ -12,6 +12,8 @@ new BindingRoot(new Application(new Window(header, workspace)));
 
 app.actions.add('open-folder', ['<Control>o'], () => workspace.chooseFolder());
 app.actions.add('save', ['<Control>s'], () => workspace.save());
+app.actions.add('undo', ['<Control>z'], () => workspace.undo());
+app.actions.add('redo', ['<Control><Shift>z', '<Control>y'], () => workspace.redo());
 app.actions.add('confirm-close', [], () => workspace.close());
 
 // The user may be back from running git, or changing files, elsewhere.

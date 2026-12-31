@@ -175,6 +175,14 @@ export class Workspace {
         return [...this.openFiles].filter((file) => file.modified);
     }
 
+    undo() {
+        this.#current?.undo();
+    }
+
+    redo() {
+        this.#current?.redo();
+    }
+
     async save() {
         if (this.#current?.modified) {
             await this.#saveFile(this.#current);
