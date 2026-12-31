@@ -10,10 +10,6 @@ import { Trail } from './trail.js';
 // How long the user must stop typing for before changes save themselves.
 const AUTO_SAVE_DELAY = 1000;
 
-// The page below the header bar: the file tree, and the file being edited.
-// Files stay open, with their unsaved changes and undo history, when
-// another is chosen. In a Git repository, which can bring back what was there
-// before, changes save themselves.
 export class Workspace {
 
     toasts = new ToastOverlay();
@@ -72,6 +68,7 @@ export class Workspace {
     // Shows what has changed on disk, and in Git, since it was last looked at.
     refresh() {
         this.fileTree.refresh();
+        this.#current?.refreshStatus();
     }
 
     async chooseFolder() {
@@ -160,6 +157,7 @@ export class Workspace {
         this.#current = file;
         if (file) {
             file.shown = true;
+            file.refreshStatus();
             this.hint = '';
         }
         this.fileTree.select(file?.path ?? null);

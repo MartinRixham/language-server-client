@@ -11,7 +11,7 @@ flatpak run io.github.martinrixham.lsc
 ```
 
 To run it without Flatpak you need GJS, GTK 4, libadwaita and WebKitGTK 6.0, and
-Git for the file tree to show what has changed.
+Git for the file tree and the editor to show what has changed.
 It runs straight from the repository, with Prakriti from the `prakriti`
 submodule:
 

@@ -24,7 +24,7 @@ it('gives the folder the status of a directory it is in', () => {
 
 describe('git status', () => {
     let directory;
-    const { gitStatus, gitRevert } = gitApi();
+    const { gitStatus, gitRevert, gitVersions } = gitApi();
     const at = (name) => GLib.build_filenamev([directory, name]);
 
     const write = (name, text) => {
@@ -89,6 +89,51 @@ describe('git status', () => {
         expect(await statuses(directory)).toEqual({ file: 'staged' });
         write('file', '333');
         expect(await statuses(directory)).toEqual({ file: 'modified' });
+    });
+
+    describe('versions', () => {
+        beforeEach(() => {
+            write('.gitignore', '*.o\n');
+            write('src/[a] ñ', 'committed\n');
+            git('init', '-q');
+            git('add', '.');
+            git('commit', '-qm', 'First');
+        });
+
+        it('gives what is committed and what is staged', async () => {
+            write('src/[a] ñ', 'staged\n');
+            git('add', '.');
+            write('src/[a] ñ', 'changed\n');
+            expect(await gitVersions(at('src/[a] ñ')))
+                .toEqual({ head: 'committed\n', index: 'staged\n', conflicted: false });
+        });
+
+        it('gives null for what is not there', async () => {
+            write('added', 'new');
+            git('add', 'added');
+            write('new/untracked', 'new');
+            expect(await gitVersions(at('added'))).toEqual({ head: null, index: 'new', conflicted: false });
+            expect(await gitVersions(at('new/untracked'))).toEqual({ head: null, index: null, conflicted: false });
+        });
+
+        it('has nothing for an ignored file, or a link', async () => {
+            write('a.o', '');
+            Gio.File.new_for_path(at('link')).make_symbolic_link('src/[a] ñ', null);
+            git('add', 'link');
+            expect(await gitVersions(at('a.o'))).toBe(null);
+            expect(await gitVersions(at('link'))).toBe(null);
+        });
+
+        it('compares a file in conflict with what is committed', async () => {
+            git('checkout', '-qb', 'other');
+            write('src/[a] ñ', 'theirs\n');
+            git('commit', '-qam', 'Theirs');
+            git('checkout', '-q', '-');
+            write('src/[a] ñ', 'ours\n');
+            git('commit', '-qam', 'Ours');
+            expect(() => git('merge', '-q', 'other')).toThrow();
+            expect(await gitVersions(at('src/[a] ñ'))).toEqual({ head: 'ours\n', index: 'ours\n', conflicted: true });
+        });
     });
 
     describe('revert', () => {
@@ -162,6 +207,8 @@ describe('git status', () => {
 
     it('is empty for a folder that is not in a repository', async () => {
         expect(await gitStatus(directory)).toEqual([]);
+        write('file', '');
+        expect(await gitVersions(at('file'))).toBe(null);
     });
 
     it('does not run a program that the repository names', async () => {

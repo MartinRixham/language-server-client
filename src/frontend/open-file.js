@@ -5,6 +5,7 @@ import { loadHighlighter } from './grammar.js';
 import { highlight, languageOf } from './highlight.js';
 import { History } from './history.js';
 import { detectIndent, indentAt, indentLines, unindentLines } from './indent.js';
+import { LineStatus, normalise, statusHtml } from './line-status.js';
 
 // Colouring a longer file at every key press would be slow.
 const MAX_HIGHLIGHTED = 100_000;
@@ -58,6 +59,15 @@ export class OpenFile {
     #editing = false;
 
     #wantsFocus = false;
+
+    // What Git has to say of the lines; null if nothing.
+    #lineStatus = null;
+
+    // The HTML that shows it.
+    #statusHtml = '';
+
+    // How many times it was asked for.
+    #statusReads = 0;
 
     // `contents` are as readFile gives them. onModified(file) is called when
     // `modified` changes, and onEdited() whenever the user changes the text.
@@ -166,7 +176,30 @@ export class OpenFile {
     // Notes the text of the file on disk.
     #setSaved(text) {
         this.#lineEnd = text.includes('\r\n') ? '\r\n' : '\n';
-        this.#savedText = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+        this.#savedText = normalise(text);
+    }
+
+    // Looks again at what is committed and staged, to show which lines differ.
+    async refreshStatus() {
+        const read = ++this.#statusReads;
+        let versions;
+        try {
+            versions = await app.api.call('gitVersions', this.path);
+        }
+        catch (error) {
+            // As in the file tree, this is not worth a toast.
+            console.warn(`git versions: ${error?.message ?? error}`);
+            return;
+        }
+
+        // It was asked for again meanwhile.
+        if (read !== this.#statusReads) return;
+
+        this.#lineStatus = versions && new LineStatus(versions);
+
+        if (this.#source) {
+            this.#renderStatus();
+        }
     }
 
     #updateModified() {
@@ -184,6 +217,7 @@ export class OpenFile {
     source = new Binding({
         init(element) {
             this.#source = element;
+            this.#statusHtml = '';
             element.value = this.#text;
             element.setAttribute('aria-label', this.name);
             element.setSelectionRange(0, 0);
@@ -288,6 +322,17 @@ export class OpenFile {
         if (Number(numbers.dataset.count) !== count) {
             numbers.dataset.count = count;
             numbers.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n');
+        }
+
+        this.#renderStatus();
+    }
+
+    #renderStatus() {
+        const html = this.#lineStatus ? statusHtml(this.#lineStatus.of(this.#text)) : '';
+
+        if (html !== this.#statusHtml) {
+            this.#statusHtml = html;
+            this.#source.closest('.page').querySelector('.line-status').innerHTML = html;
         }
     }
 

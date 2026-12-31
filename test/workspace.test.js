@@ -70,6 +70,7 @@ describe('the workspace', () => {
             sidebarWidth: async () => null,
             chooseFolder: async () => other,
             gitStatus: async () => [],
+            gitVersions: async () => null,
             listDirectory: async (path) => [file(`${path}/a.txt`), file(`${path}/b.txt`)],
             readFile: async (path) => ({ text: `text of ${path}`, etag: 'read' }),
             writeFile: async () => ({ etag: 'written' }),
@@ -366,6 +367,50 @@ describe('the workspace', () => {
             expect(callsOf('writeFile').at(-1)).toEqual([a.path, 'changed\n', null]);
             expect(a.modified).toBe(false);
             expect(toasts()).toEqual([]);
+        });
+    });
+
+    describe('the Git status of lines', () => {
+        const page = (source) => source.closest('.page').querySelector('.line-status').innerHTML;
+
+        beforeEach(async () => {
+            api.readFile = async () => ({ text: 'one\r\ntwo\r\n', etag: 'read' });
+            api.gitVersions = async () => ({ head: 'one\ntwo\n', index: 'one\ntwo\n', conflicted: false });
+            await workspace.restore();
+        });
+
+        it('shows as the user types, before saving', async () => {
+            const a = await open('/project/a.txt');
+            const source = await bind(a);
+            expect(page(source)).not.toContain('modified');
+
+            source.value = 'one\n2';
+            a.source().events.input({}, source);
+            expect(page(source)).toBe('<div data-status=""> </div><div data-status="modified"> </div>');
+
+            source.value = 'one\ntwo';
+            a.source().events.input({}, source);
+            expect(page(source)).not.toContain('modified');
+        });
+
+        it('follows Git, and ignores an answer that comes late', async () => {
+            const source = await bind(await open('/project/a.txt'));
+            const slow = hold();
+            api.gitVersions = () => slow.promise;
+            workspace.refresh();
+            api.gitVersions = async () => ({ head: '', index: 'one\ntwo\n', conflicted: false });
+            workspace.refresh();
+            await settle();
+            slow.resolve(null);
+            await settle();
+            expect(page(source)).toBe('<div data-status="staged"> \n </div>');
+        });
+
+        it('is of the file shown, looked at again when it is', async () => {
+            await open('/project/a.txt');
+            await open('/project/b.txt');
+            workspace.back();
+            expect(callsOf('gitVersions')).toEqual([['/project/a.txt'], ['/project/b.txt'], ['/project/a.txt']]);
         });
     });
 

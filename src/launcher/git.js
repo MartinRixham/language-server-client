@@ -85,6 +85,50 @@ export function gitApi() {
             return parseStatus(status.output, folder, prefix.output.replace(/\n$/, ''));
         },
 
+        // { head, index, conflicted }: the text of a file as it was last
+        // committed and as it is in the index, each null if it is not there,
+        // and whether a merge left it in conflict. The index then has several
+        // versions, so `index` is what was committed.
+        // Null if there is nothing to compare the file with: it is ignored, a
+        // link, or not in a repository, or there is no git.
+        async gitVersions(path) {
+            const git = GLib.find_program_in_path('git');
+            if (!git) return null;
+
+            const name = GLib.path_get_basename(path);
+            const run = (...args) => runGit(git, GLib.path_get_dirname(path), '--literal-pathspecs', ...args);
+
+            // For each version, its mode, hash and stage, and then the name.
+            const staged = await run('ls-files', '--stage', '-z', '--', name);
+            if (!staged.ok) return null;
+
+            const [mode, hash, stage] = staged.output.split(/[ \t]/);
+
+            if (!mode) {
+                const untracked = await run('ls-files', '--others', '--exclude-standard', '-z', '--', name);
+
+                return untracked.output ? { head: null, index: null, conflicted: false } : null;
+            }
+
+            // Git has the path of a link in place of the text it leads to.
+            if (!mode.startsWith('100')) return null;
+
+            const committed = await run('cat-file', 'blob', `HEAD:./${name}`);
+            const head = committed.ok ? committed.output : null;
+
+            if (stage !== '0') {
+                return { head, index: head ?? '', conflicted: true };
+            }
+
+            const index = await run('cat-file', 'blob', hash);
+
+            if (!index.ok) {
+                throw new Error(index.error);
+            }
+
+            return { head, index: index.output, conflicted: false };
+        },
+
         // Puts a file, or all in a directory, back to how it was last committed,
         // in the index and the working tree. Files that are not in that commit
         // are only taken out of the index, as git could not bring them back.

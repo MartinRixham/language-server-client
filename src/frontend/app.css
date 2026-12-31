@@ -140,7 +140,7 @@
     tab-size: 4;
 }
 
-.gutter { flex: none; overflow: hidden; }
+.gutter { flex: none; display: flex; overflow: hidden; }
 .page .line-numbers {
     min-width: 5ch;
     text-align: right;
@@ -148,6 +148,31 @@
     transform: translateY(var(--scroll-y));
     user-select: none;
     -webkit-user-select: none;
+}
+
+/* Its lines are as high as those of the text, as they are laid out alike. */
+.page .line-status {
+    width: 4px;
+    padding-inline: 0;
+    transform: translateY(var(--scroll-y));
+    user-select: none;
+    -webkit-user-select: none;
+}
+.line-status > [data-status="modified"] { background: var(--git-modified); }
+.line-status > [data-status="staged"] { background: var(--git-staged); }
+.line-status > [data-status="untracked"] { background: var(--git-untracked); }
+.line-status > [data-status="conflicted"] { background: var(--git-conflicted); }
+/* A wedge between the lines on either side of those that are gone. */
+.line-status > [data-removed] { position: relative; color: var(--git-modified); }
+.line-status > [data-removed="staged"] { color: var(--git-staged); }
+.line-status > [data-removed]::before {
+    content: "";
+    position: absolute;
+    top: -5px;
+    left: 0;
+    border: 5px solid transparent;
+    border-left: 4px solid currentColor;
+    border-right: none;
 }
 
 .code { position: relative; flex: 1; min-width: 0; overflow: hidden; }
