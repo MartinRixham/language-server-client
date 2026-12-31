@@ -1,7 +1,8 @@
 import { Binding } from './lib/datum/Datum.js';
-import { loadIcon, loadTemplate } from './lib/files.js';
+import { loadTemplate } from './lib/files.js';
 
 import { showStatus } from './git-status.js';
+import { loadIcon } from './icons.js';
 
 export class FileRow {
 

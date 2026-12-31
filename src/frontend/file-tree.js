@@ -11,6 +11,14 @@ import { canRevert, GitStatus } from './git-status.js';
 // Git's own files, such as .gitignore, can change the status of others.
 const GITS_OWN = /\/\.git[^/]*$/;
 
+// Sets a row's property only if it differs, as setting it to the same still
+// takes time, which adds up over all the rows.
+function update(row, property, value) {
+    if (row[property] !== value) {
+        row[property] = value;
+    }
+}
+
 export class FileTree {
 
     folder = '';
@@ -156,7 +164,7 @@ export class FileTree {
         this.#selected = path;
 
         for (const row of this.#allRows()) {
-            row.selected = row.path === path;
+            update(row, 'selected', row.path === path);
         }
 
         if (path !== null) {
@@ -222,7 +230,7 @@ export class FileTree {
     // as they were.
     #applyFilter() {
         for (const row of this.#allRows()) {
-            row.hidden = this.#leavesOut(row);
+            update(row, 'hidden', this.#leavesOut(row));
         }
 
         this.#keepTabStop();
@@ -388,7 +396,7 @@ export class FileTree {
         this.#gitStatus = gitStatus;
 
         for (const row of this.#allRows()) {
-            row.status = this.#gitStatus.of(row.path);
+            update(row, 'status', this.#gitStatus.of(row.path));
         }
 
         this.#applyFilter();

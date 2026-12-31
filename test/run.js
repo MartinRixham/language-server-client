@@ -10,6 +10,7 @@ import './git-status.test.js';
 import './grammar.test.js';
 import './highlight.test.js';
 import './history.test.js';
+import './icons.test.js';
 import './indent.test.js';
 import './languages.test.js';
 import './line-status.test.js';
