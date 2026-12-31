@@ -78,6 +78,18 @@
         },
         {
           "type": "file",
+          "url": "https://registry.npmjs.org/@lumis-sh/wasm-diff/-/wasm-diff-0.26.8.tgz",
+          "sha256": "6e767b3d2d79a239cd1b8fa5bb774e773af59952cdbd691da2abae476d498c6a",
+          "dest": "grammar/packagecache"
+        },
+        {
+          "type": "file",
+          "url": "https://registry.npmjs.org/@lumis-sh/wasm-dockerfile/-/wasm-dockerfile-0.26.7.tgz",
+          "sha256": "4bdf5c73eebce2875ed24e53f14fb62d0a3f23adb30a4e68882414cf10f408c4",
+          "dest": "grammar/packagecache"
+        },
+        {
+          "type": "file",
           "url": "https://registry.npmjs.org/tree-sitter-go/-/tree-sitter-go-0.25.0.tgz",
           "sha256": "f7265544d6b297797dc3675c02b76fb182c177ce29fda10ac1f36e9ab33fd90e",
           "dest": "grammar/packagecache"
@@ -114,6 +126,30 @@
         },
         {
           "type": "file",
+          "url": "https://registry.npmjs.org/@lumis-sh/wasm-lua/-/wasm-lua-0.26.6.tgz",
+          "sha256": "31f4898caea5578a32fc2caebef549cf4149e42f082a3ea3f463e57de4688b58",
+          "dest": "grammar/packagecache"
+        },
+        {
+          "type": "file",
+          "url": "https://registry.npmjs.org/@lumis-sh/wasm-make/-/wasm-make-0.26.5.tgz",
+          "sha256": "e72d5ededc378648297fa17133e937d925ad975dcaef3bf3b244cb02c46eb0bd",
+          "dest": "grammar/packagecache"
+        },
+        {
+          "type": "file",
+          "url": "https://registry.npmjs.org/@lumis-sh/wasm-markdown/-/wasm-markdown-0.26.6.tgz",
+          "sha256": "3cf56b005fc22f8c22f0eb78d6cf14d9b99a69b00a4d928b4557cbdbe91b04d4",
+          "dest": "grammar/packagecache"
+        },
+        {
+          "type": "file",
+          "url": "https://registry.npmjs.org/@lumis-sh/wasm-php/-/wasm-php-0.26.11.tgz",
+          "sha256": "ffa18d7233f16078b17c2a0dd27dd09e754df4b8efe71b03a25e6797c85a23e1",
+          "dest": "grammar/packagecache"
+        },
+        {
+          "type": "file",
           "url": "https://registry.npmjs.org/tree-sitter-python/-/tree-sitter-python-0.25.0.tgz",
           "sha256": "63b76b3fa8181fd79eaad4abcdb21e2babcb504dbfc7710a89934fa456d26096",
           "dest": "grammar/packagecache"
@@ -128,6 +164,12 @@
           "type": "file",
           "url": "https://registry.npmjs.org/tree-sitter-rust/-/tree-sitter-rust-0.24.0.tgz",
           "sha256": "4248da0b9ea40fec13ef010822e7b92a9d1ebdf74f6f2733539b1dbbb086c5bb",
+          "dest": "grammar/packagecache"
+        },
+        {
+          "type": "file",
+          "url": "https://registry.npmjs.org/@lumis-sh/wasm-scss/-/wasm-scss-0.26.6.tgz",
+          "sha256": "d2241d02a0a3c3d5ee0de99738fc291580024d6787ae37014d52db02cb36b568",
           "dest": "grammar/packagecache"
         },
         {

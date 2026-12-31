@@ -7,6 +7,8 @@
     --code-function:  light-dark(#9a4a00, #ffbe6f);
     --code-type:      light-dark(#0f6e74, #7fdbda);
     --code-property:  light-dark(#7a4b1e, #cdab8f);
+    --code-added:     var(--code-string);
+    --code-removed:   light-dark(#c01c28, #ff7b7b);
 }
 
 .workspace { display: flex; height: 100%; }
@@ -139,5 +141,7 @@
 .colours .function { color: var(--code-function); }
 .colours .type { color: var(--code-type); }
 .colours .property { color: var(--code-property); }
+.colours .added { color: var(--code-added); }
+.colours .removed { color: var(--code-removed); }
 
 :root.high-contrast .sidebar { box-shadow: inset -1px 0 var(--border); }

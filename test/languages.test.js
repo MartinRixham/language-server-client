@@ -72,6 +72,23 @@ const SAMPLES = [
     ['a.html', '<!DOCTYPE html><p id="a">it\'s</p><!-- b -->', ['keyword:p', 'property:id', 'comment:&lt;!-- b --&gt;']],
     ['a.xml', '<?xml version="1.0"?><a b="c">d &amp; <e/></a>',
         ['keyword:xml', 'keyword:a', 'property:b', 'string:"c"', 'number:&amp;amp;', 'keyword:e']],
+    ['a.md', '# é😀 b\n\nc *d*\n\n- e\n\n> f\n\n```js\ng();\n```\n\n[h]: i "j"\n',
+        ['keyword:#', 'keyword:é😀 b', 'number:- ', 'comment:&gt; ', 'type:js', 'property:[h]', 'string:i', 'string:"j"']],
+    ['a.wrap', '[a]\nb = c\n', ['type:a', 'property:b']],
+    ['.editorconfig', 'a = true\n\n[*.{js,css}]\nb = 4\n', ['property:a', 'type:*.{js,css}', 'property:b']],
+    ['.gitmodules', '[submodule "a"]\n\tpath = a\n', ['type:submodule "a"', 'property:path']],
+    ['a.diff', 'diff --git a/b b/b\n--- a/b\n+++ b/b\n@@ -1,2 +1,2 @@\n c\n-d\n+e\n',
+        ['keyword:diff --git a/b b/b', 'removed:--- a/b', 'added:+++ b/b', 'type:@@ -1,2 +1,2 @@', 'removed:-d', 'added:+e']],
+    ['Dockerfile', '# a\nFROM b:1 AS c\nENV D="e"\nCOPY --from=c /f /f\nEXPOSE 80\n',
+        ['comment:# a', 'keyword:FROM', 'type:b', 'number::1', 'type:c', 'property:D', 'string:"e"', 'property:--from=c', 'number:80']],
+    ['Makefile', '# a\nB := $(wildcard *.c)\n.PHONY: d\nd: $(B)\n\techo $@\nifdef E\nendif\n',
+        ['comment:# a', 'property:B', 'function:wildcard', 'keyword:.PHONY', 'function:d', 'property:$@', 'keyword:ifdef', 'keyword:endif']],
+    ['a.lua', 'local a = { b = nil }\nfunction a.f() return self:g("c", 1, a.d) end -- e',
+        ['keyword:local', 'property:b', 'keyword:nil', 'function:f', 'keyword:self', 'function:g', 'string:"c"', 'number:1', 'property:d', 'comment:-- e']],
+    ['a.php', '<p>a</p>\n<?php class A extends B { function f(?C $c) { return $this->g(\'d\', null, 1, $c->e); } } // h',
+        ['keyword:&lt;?php', 'keyword:class', 'type:A', 'type:B', 'function:f', 'type:C', 'keyword:$this', 'function:g', 'string:\'d\'', 'keyword:null', 'number:1', 'property:e', 'comment:// h']],
+    ['a.scss', '$a: 1px; // b\n.c { &:hover { color: $a; } @include f($a); d: "e"; }',
+        ['number:1px', 'comment:// b', 'property:c', 'keyword:&amp;', 'property:color', 'keyword:@include', 'function:f', 'string:"e"']],
 ];
 
 for (const [name, text, expected] of SAMPLES) {
@@ -97,4 +114,5 @@ it('leaves code in a string in its own colours', async () => {
     expect(highlight('a.cs', 'var a = $"a{b}c";')).toContain('</span>{b}<span');
     expect(highlight('a.kt', 'val a = "a${b}c"')).toContain('</span>${b}<span');
     expect(highlight('a.py', 'f"a{b}c"')).toContain('</span>{b}<span');
+    expect(highlight('a.php', '<?php "a $b c";')).toContain('</span>$b<span');
 });

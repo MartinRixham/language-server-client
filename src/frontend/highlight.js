@@ -64,7 +64,7 @@ const LANGUAGES = new Map([
     ['py pyi', python],
     ['sh bash zsh', shell],
     ['rb', ruby],
-    ['yaml yml toml ini conf cfg', config],
+    ['yaml yml toml ini conf cfg wrap desktop editorconfig gitmodules', config],
     ['json jsonc', json],
     ['css', css],
     ['html htm xml svg ui', markup],

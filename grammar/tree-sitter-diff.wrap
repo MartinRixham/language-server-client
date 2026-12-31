@@ -1,0 +1,7 @@
+[wrap-file]
+directory = tree-sitter-diff
+lead_directory_missing = true
+source_url = https://registry.npmjs.org/@lumis-sh/wasm-diff/-/wasm-diff-0.26.8.tgz
+source_filename = wasm-diff-0.26.8.tgz
+source_hash = 6e767b3d2d79a239cd1b8fa5bb774e773af59952cdbd691da2abae476d498c6a
+patch_directory = tree-sitter-diff

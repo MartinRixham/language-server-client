@@ -21,8 +21,9 @@ gjs -m src/main.js
 ```
 
 Meson downloads [Tree-sitter](https://tree-sitter.github.io/), and a grammar for each language
-it colours by its syntax. Without them, and for Vala and Meson, which have no
-grammar to download, the colours come from simpler patterns.
+it colours by its syntax. Without them, and for Vala, Meson and desktop entries,
+which have no grammar that suits them, the colours come from simpler patterns, if
+there are any for the language.
 
 To install it, install Prakriti and then this with the same prefix, as the
 installed editor finds Prakriti beside itself in `<prefix>/share`:

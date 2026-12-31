@@ -1,0 +1,7 @@
+[wrap-file]
+directory = tree-sitter-lua
+lead_directory_missing = true
+source_url = https://registry.npmjs.org/@lumis-sh/wasm-lua/-/wasm-lua-0.26.6.tgz
+source_filename = wasm-lua-0.26.6.tgz
+source_hash = 31f4898caea5578a32fc2caebef549cf4149e42f082a3ea3f463e57de4688b58
+patch_directory = tree-sitter-lua

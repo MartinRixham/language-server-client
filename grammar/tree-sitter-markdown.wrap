@@ -1,0 +1,7 @@
+[wrap-file]
+directory = tree-sitter-markdown
+lead_directory_missing = true
+source_url = https://registry.npmjs.org/@lumis-sh/wasm-markdown/-/wasm-markdown-0.26.6.tgz
+source_filename = wasm-markdown-0.26.6.tgz
+source_hash = 3cf56b005fc22f8c22f0eb78d6cf14d9b99a69b00a4d928b4557cbdbe91b04d4
+patch_directory = tree-sitter-markdown

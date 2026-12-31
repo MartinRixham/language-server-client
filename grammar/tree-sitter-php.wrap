@@ -1,0 +1,7 @@
+[wrap-file]
+directory = tree-sitter-php
+lead_directory_missing = true
+source_url = https://registry.npmjs.org/@lumis-sh/wasm-php/-/wasm-php-0.26.11.tgz
+source_filename = wasm-php-0.26.11.tgz
+source_hash = ffa18d7233f16078b17c2a0dd27dd09e754df4b8efe71b03a25e6797c85a23e1
+patch_directory = tree-sitter-php

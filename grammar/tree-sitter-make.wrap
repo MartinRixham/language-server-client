@@ -1,0 +1,7 @@
+[wrap-file]
+directory = tree-sitter-make
+lead_directory_missing = true
+source_url = https://registry.npmjs.org/@lumis-sh/wasm-make/-/wasm-make-0.26.5.tgz
+source_filename = wasm-make-0.26.5.tgz
+source_hash = e72d5ededc378648297fa17133e937d925ad975dcaef3bf3b244cb02c46eb0bd
+patch_directory = tree-sitter-make

@@ -26,13 +26,22 @@ const GRAMMARS = new Map([
     ['py pyi', 'python/tree-sitter-python.wasm', [theirs('python'), ours('python')]],
     ['sh bash zsh', 'bash/tree-sitter-bash.wasm', [theirs('bash')]],
     ['rb', 'ruby/tree-sitter-ruby.wasm', [theirs('ruby'), ours('ruby')]],
+    ['php', 'php/tree-sitter-php.wasm', [ours('php')]],
+    ['lua', 'lua/tree-sitter-lua.wasm', [ours('lua')]],
+    // These are mostly the whole of a file's name.
+    ['makefile gnumakefile mk', 'make/tree-sitter-make.wasm', [ours('make')]],
+    ['dockerfile containerfile', 'dockerfile/tree-sitter-dockerfile.wasm', [ours('dockerfile')]],
     ['yaml yml', 'yaml/tree-sitter-yaml.wasm', [theirs('yaml')]],
     ['toml', 'toml/tree-sitter-toml.wasm', [theirs('toml'), ours('toml')]],
-    ['ini cfg', 'ini/tree-sitter-ini.wasm', [ours('ini')]],     // a .conf could be anything
+    // A .conf could be anything, and this grammar fails on a .desktop's Name[de].
+    ['ini cfg wrap editorconfig gitmodules', 'ini/tree-sitter-ini.wasm', [ours('ini')]],
     ['json jsonc', 'json/tree-sitter-json.wasm', [theirs('json'), ours('json')]],
     ['css', 'css/tree-sitter-css.wasm', [theirs('css'), ours('css')]],
+    ['scss', 'scss/tree-sitter-scss.wasm', [ours('scss')]],
     ['html htm', 'html/tree-sitter-html.wasm', [theirs('html'), ours('html')]],
     ['xml svg ui', 'xml/tree-sitter-xml.wasm', [ours('xml')]],
+    ['md markdown', 'markdown/tree-sitter-markdown.wasm', [ours('markdown')]],
+    ['diff patch', 'diff/tree-sitter-diff.wasm', [ours('diff')]],
 ].flatMap(([extensions, parser, queries]) => {
     const grammar = { parser: `tree-sitter/${parser}`, queries };
     return extensions.split(' ').map((extension) => [extension, grammar]);
@@ -62,6 +71,8 @@ const KINDS = new Map(Object.entries({
     'embedded': '',
     'property': 'property',
     'attribute': 'property',
+    'added': 'added',
+    'removed': 'removed',
 }));
 
 function kindOf(name) {
