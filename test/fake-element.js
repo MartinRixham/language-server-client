@@ -1,5 +1,3 @@
-// Just enough of a DOM element for the bindings. Setting innerHTML makes a
-// child for each class attribute in it, which querySelector finds by class.
 export class FakeElement {
 
     textContent = '';

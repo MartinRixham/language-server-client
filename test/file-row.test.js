@@ -1,0 +1,55 @@
+import './fake-frontend.js';
+import { FakeElement } from './fake-element.js';
+import { FileRow } from '../src/frontend/file-row.js';
+
+const entry = { name: 'a <b>.js', path: '/project/a <b>.js', directory: false };
+
+it('a file row starts unselected and unmodified', () => {
+    const row = new FileRow(entry, 2);
+    expect([row.path, row.depth]).toEqual([entry.path, 2]);
+    expect([row.selected, row.modified]).toEqual([false, false]);
+});
+
+it('a file row shows its name as text, and an icon but no arrow', async () => {
+    const element = new FakeElement();
+    await new FileRow(entry, 0).row().init(element);
+
+    expect(element.title).toBe('a <b>.js');
+    expect(element.querySelector('.name').textContent).toBe('a <b>.js');
+    expect(element.querySelector('.name').innerHTML).toBe('');
+    expect(element.querySelector('.icon').innerHTML).toBe('mimetypes/text-x-generic-symbolic.svg');
+    expect(element.querySelector('.arrow').innerHTML).toBe('');
+});
+
+it('a file row is indented by its depth, and its level counts from one', async () => {
+    const element = new FakeElement();
+    await new FileRow(entry, 2).row().init(element);
+
+    expect(element.properties['--depth']).toBe(2);
+    expect(element.attributes['aria-level']).toBe('3');
+});
+
+it('a file row is not marked as something to expand', () => {
+    const element = new FakeElement();
+    new FileRow(entry, 0).row().update(element);
+    expect(element.attributes).toEqual({ 'aria-selected': 'false' });
+});
+
+it('a click activates the file row', () => {
+    let activated = 0;
+    const row = new FileRow(entry, 0, () => activated++);
+    expect(activated).toBe(0);
+    row.row().click();
+    expect(activated).toBe(1);
+});
+
+it('a file row focuses its element, once it has one', async () => {
+    const row = new FileRow(entry, 0);
+    const element = new FakeElement();
+    row.focus();
+
+    await row.row().init(element);
+    expect(element.focused).toBe(false);
+    row.focus();
+    expect(element.focused).toBe(true);
+});

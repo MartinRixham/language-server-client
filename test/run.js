@@ -1,6 +1,8 @@
 // The unit tests, which meson runs with minijasmine, the Jasmine in gjs-tests.
 
+import './directory-row.test.js';
+import './file-row.test.js';
+import './file-tree.test.js';
 import './files.test.js';
 import './highlight.test.js';
 import './indent.test.js';
-import './tree-row.test.js';
