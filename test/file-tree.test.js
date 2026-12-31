@@ -273,6 +273,24 @@ describe('the file tree', () => {
         expect([src.status, src.children[1].status]).toEqual([null, null]);
     });
 
+    it('shows the worst problem in files, and in the directories they are in', async () => {
+        const [src, readme] = tree.treeRows;
+        const problems = (rows) => rows.map((row) => row.problem);
+        tree.setProblem('/project/src/html/index.html', 'warning');
+        expect(problems([src, readme])).toEqual(['warning', null]);
+        tree.setProblem('/project/src/app.js', 'error');
+        expect(problems([src, readme])).toEqual(['error', null]);
+
+        await click(src);
+        expect(problems(src.children)).toEqual(['warning', 'error']);
+
+        tree.setProblem('/project/src/app.js', null);
+        expect(problems([src, ...src.children])).toEqual(['warning', 'warning', null]);
+
+        await tree.openFolder({ path: '/project', name: 'project' });
+        expect(problems(tree.treeRows)).toEqual([null, null]);
+    });
+
     it('shows the Git status if it arrives together with the rows', async () => {
         const finish = {};
         listDirectory = () => new Promise((resolve) => { finish.rows = resolve; });

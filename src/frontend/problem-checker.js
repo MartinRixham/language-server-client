@@ -1,3 +1,5 @@
+import { worstOf } from './problems.js';
+
 // How long the user must stop typing for before a file is checked again.
 const CHECK_DELAY = 300;
 
@@ -12,6 +14,14 @@ export class ProblemChecker {
     #checks = new Map();
 
     #listening = false;
+
+    #onChecked;
+
+    // onChecked(path, severity) is called with that of the worst problem in a
+    // file, or null if it has none, each time a server has looked.
+    constructor(onChecked) {
+        this.#onChecked = onChecked;
+    }
 
     // Forgets the files of any folder before.
     openFolder(folder) {
@@ -86,6 +96,7 @@ export class ProblemChecker {
                 // others.
                 if (check?.version === version) {
                     check.file.showProblems(problems, check.contents);
+                    this.#onChecked(path, worstOf(problems.map(({ severity }) => severity)));
                 }
             }
         }

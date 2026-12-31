@@ -7,6 +7,7 @@ import { openContextMenu } from './context-menu.js';
 import { DirectoryRow } from './directory-row.js';
 import { FileRow } from './file-row.js';
 import { canRevert, GitStatus } from './git-status.js';
+import { worstOf } from './problems.js';
 
 // Git's own files, such as .gitignore, can change the status of others.
 const GITS_OWN = /\/\.git[^/]*$/;
@@ -41,6 +42,9 @@ export class FileTree {
     #current = null;
 
     #modified = new Set();
+
+    // The severity of the worst problem in each file that has any, by path.
+    #problems = new Map();
 
     #path = null;
 
@@ -154,6 +158,7 @@ export class FileTree {
         this.#filled = false;
         this.#scrollTop = 0;
         this.#modified.clear();
+        this.#problems.clear();
         this.#gitStatus = new GitStatus();
         this.#staleFiles.clear();
         this.treeRows.splice(0, this.treeRows.length);
@@ -240,6 +245,27 @@ export class FileTree {
             // row should not vanish until then.
             this.refreshFile(path);
         }
+    }
+
+    // Notes the severity of the worst problem in a file, or null if it has none.
+    setProblem(path, severity) {
+        if (severity) {
+            this.#problems.set(path, severity);
+        }
+        else {
+            this.#problems.delete(path);
+        }
+
+        for (const row of this.#allRows()) {
+            update(row, 'problem', this.#problemIn(row.path));
+        }
+    }
+
+    // The worst in a file, or in all that are in a directory.
+    #problemIn(path) {
+        return worstOf([...this.#problems]
+            .filter(([file]) => file === path || file.startsWith(`${path}/`))
+            .map(([, severity]) => severity));
     }
 
     // Hides the rows that the filter leaves out. Directories stay open or closed
@@ -445,6 +471,7 @@ export class FileTree {
         row.selected = row.path === this.#selected;
         row.modified = this.#modified.has(row.path);
         row.status = this.#gitStatus.of(row.path);
+        row.problem = this.#problemIn(row.path);
         row.hidden = this.#leavesOut(row);
 
         return row;

@@ -79,8 +79,14 @@ export class GitStatus {
     }
 }
 
-// Colours a row of the tree by its status, which its tooltip also names.
-export function showStatus(element, name, status) {
+const PROBLEMS = { error: 'has errors', warning: 'has warnings', info: 'has notes' };
+
+// Colours a row of the tree by its status, and underlines it for the worst problem
+// in it, if any. Its tooltip also names them.
+export function showStatus(element, name, status, problem) {
+    const notes = [status, PROBLEMS[problem]].filter(Boolean).join(', ');
+
     element.dataset.status = status ?? '';
-    element.title = status ? `${name} (${status})` : name;
+    element.dataset.problem = problem ?? '';
+    element.title = notes ? `${name} (${notes})` : name;
 }

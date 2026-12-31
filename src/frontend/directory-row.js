@@ -34,6 +34,9 @@ export class DirectoryRow {
     // In Git; null if it has not changed.
     status = null;
 
+    // The severity of the worst problem in the files inside it; null if there is none.
+    problem = null;
+
     #load;
 
     // Settles once the directory has been read since it was last opened.
@@ -87,7 +90,7 @@ export class DirectoryRow {
             element.hidden = this.hidden;
             element.classList.toggle('expanded', this.expanded);
             element.classList.toggle('modified', this.modified);
-            showStatus(element, this.name, this.status);
+            showStatus(element, this.name, this.status, this.problem);
             element.setAttribute('tabindex', this.tabStop ? 0 : -1);
             element.setAttribute('aria-selected', String(this.selected));
             element.setAttribute('aria-expanded', String(this.expanded));

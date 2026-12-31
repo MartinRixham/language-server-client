@@ -33,7 +33,7 @@ export class Workspace {
 
     #trail = new Trail();
 
-    #problems = new ProblemChecker();
+    #problems = new ProblemChecker((path, severity) => this.fileTree.setProblem(path, severity));
 
     #settling = false;
 

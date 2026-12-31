@@ -504,6 +504,7 @@ describe('the workspace', () => {
             tell([{ path, version: 1, problems: [problem] }, { path: '/project/other', version: 1, problems: [] }]);
             await settle();
             expect(html()).toBe(`${marked('text')} of /project/a.txt\n`);
+            expect(row(path).problem).toBe('error');
 
             source.closest().querySelectorAll = () => [{
                 dataset: { problems: '0' },
@@ -517,6 +518,7 @@ describe('the workspace', () => {
             tell([{ path, version: 1, problems: [] }]);
             await settle();
             expect(html()).toBe('');
+            expect(row(path).problem).toBe(null);
         });
 
         it('move as the user types, and are looked for again on saving', async () => {

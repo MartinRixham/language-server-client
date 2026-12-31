@@ -4,6 +4,11 @@ import { difference } from './history.js';
 // From the worst.
 const SEVERITIES = ['error', 'warning', 'info'];
 
+// The worst of these severities, or null if there are none.
+export function worstOf(severities) {
+    return SEVERITIES.find((severity) => severities.includes(severity)) ?? null;
+}
+
 // Problems as a language server gives them, with where they are in the text: from
 // `start` to `end`, in place of a { line, column } for each. One that is between
 // characters gets one of those beside it, to have something to show it on, unless
@@ -75,7 +80,7 @@ export function problemsHtml(text, problems, from = 0, to = text.length) {
     }
 
     const mark = (code, found) => {
-        const severity = SEVERITIES.find((name) => found.some((problem) => problem.severity === name));
+        const severity = worstOf(found.map((problem) => problem.severity));
         const indices = found.map(({ index }) => index).join(' ');
 
         return `<span data-severity="${severity}" data-problems="${indices}">${code}</span>`;

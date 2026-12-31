@@ -46,6 +46,10 @@ it('a file row shows its Git status, and stops showing it', () => {
     expect(shown()).toEqual(['', 'a <b>.js']);
     row.status = 'modified';
     expect(shown()).toEqual(['modified', 'a <b>.js (modified)']);
+    row.problem = 'error';
+    expect(shown()).toEqual(['modified', 'a <b>.js (modified, has errors)']);
+    expect(element.dataset.problem).toBe('error');
+    row.problem = null;
     row.status = null;
     expect(shown()).toEqual(['', 'a <b>.js']);
 });

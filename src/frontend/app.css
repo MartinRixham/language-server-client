@@ -202,10 +202,22 @@
 
 /* Only the lines under the text show. */
 .page .problems { color: transparent; }
-.problems > [data-severity] { text-decoration: underline wavy 1.5px; text-decoration-skip-ink: none; }
-.problems > [data-severity="error"] { text-decoration-color: var(--problem-error); }
-.problems > [data-severity="warning"] { text-decoration-color: var(--problem-warning); }
-.problems > [data-severity="info"] { text-decoration-color: var(--problem-info); }
+
+/* These are what has problems: a part of the code, or the name of a file, or of a
+ * directory that one is in. */
+:is(.problems > [data-severity], .tree-row:is([data-problem="error"], [data-problem="warning"], [data-problem="info"]) > .name) {
+    text-decoration: underline wavy 1.5px;
+    text-decoration-skip-ink: none;
+}
+:is(.problems > [data-severity="error"], .tree-row[data-problem="error"] > .name) {
+    text-decoration-color: var(--problem-error);
+}
+:is(.problems > [data-severity="warning"], .tree-row[data-problem="warning"] > .name) {
+    text-decoration-color: var(--problem-warning);
+}
+:is(.problems > [data-severity="info"], .tree-row[data-problem="info"] > .name) {
+    text-decoration-color: var(--problem-info);
+}
 
 .colours .comment { color: var(--code-comment); }
 .colours .string { color: var(--code-string); }

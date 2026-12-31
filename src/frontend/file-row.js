@@ -25,6 +25,9 @@ export class FileRow {
     // In Git; null if it has not changed.
     status = null;
 
+    // The severity of the worst problem in it; null if there is none.
+    problem = null;
+
     #onActivate;
 
     #element;
@@ -87,7 +90,7 @@ export class FileRow {
         update(element) {
             element.hidden = this.hidden;
             element.classList.toggle('modified', this.modified);
-            showStatus(element, this.name, this.status);
+            showStatus(element, this.name, this.status, this.problem);
             element.setAttribute('tabindex', this.tabStop ? 0 : -1);
             element.setAttribute('aria-selected', String(this.selected));
         },

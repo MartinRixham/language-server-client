@@ -43,7 +43,8 @@ lsc
 ## Language servers
 
 Errors and warnings are underlined in the code as you type, with what is wrong in
-a tooltip. They come from [language servers](https://microsoft.github.io/language-server-protocol/),
+a tooltip, and so are the names of the files that have them, once opened, and of the
+directories those are in. They come from [language servers](https://microsoft.github.io/language-server-protocol/),
 most of which are included, for x86-64 and 64-bit Arm. Meson downloads them, with
 the [Node.js](https://nodejs.org/) that some need.
 
