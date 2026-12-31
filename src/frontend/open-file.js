@@ -64,8 +64,8 @@ export class OpenFile {
     constructor(path, name, { text, etag }, onModified, onEdited) {
         this.path = path;
         this.name = name;
-        this.#lineEnd = text.includes('\r\n') ? '\r\n' : '\n';
-        this.#text = this.#savedText = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+        this.#setSaved(text);
+        this.#text = this.#savedText;
         this.#etag = etag;
         this.#indent = detectIndent(this.#text);
         const language = languageOf(name);
@@ -127,6 +127,46 @@ export class OpenFile {
         this.#savedText = text;
         this.#updateModified();
         return true;
+    }
+
+    // Takes up what is on disk, after any save under way, if something else has
+    // changed it. The user can undo that, as any change.
+    reload() {
+        const loaded = this.#saving.then(() => this.#read());
+        this.#saving = loaded.catch(() => { });
+        return loaded;
+    }
+
+    async #read() {
+        const { text, etag } = await app.api.call('readFile', this.path);
+        if (etag === this.#etag) return;
+
+        this.#etag = etag;
+        this.#setSaved(text);
+
+        const element = this.#source;
+
+        if (element && element.value !== this.#savedText) {
+            const { scrollTop, scrollLeft } = element;
+            const [start, end] = selectionOf(element);
+
+            this.#edit(element, () => {
+                element.value = this.#savedText;
+                element.setSelectionRange(start, end);
+            });
+            element.scrollTop = scrollTop;
+            element.scrollLeft = scrollLeft;
+        }
+        else {
+            this.#text = this.#savedText;
+            this.#updateModified();
+        }
+    }
+
+    // Notes the text of the file on disk.
+    #setSaved(text) {
+        this.#lineEnd = text.includes('\r\n') ? '\r\n' : '\n';
+        this.#savedText = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
     }
 
     #updateModified() {

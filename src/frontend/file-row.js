@@ -5,6 +5,8 @@ import { showStatus } from './git-status.js';
 
 export class FileRow {
 
+    name;
+
     path;
 
     depth;
@@ -22,8 +24,6 @@ export class FileRow {
     // In Git; null if it has not changed.
     status = null;
 
-    #name;
-
     #onActivate;
 
     #element;
@@ -32,7 +32,7 @@ export class FileRow {
     #wantsReveal = false;
 
     constructor({ name, path }, depth, onActivate) {
-        this.#name = name;
+        this.name = name;
         this.path = path;
         this.depth = depth;
         this.#onActivate = onActivate;
@@ -75,7 +75,7 @@ export class FileRow {
 
             element.innerHTML = template;
             element.querySelector('.icon').innerHTML = icon;
-            element.querySelector('.name').textContent = this.#name;
+            element.querySelector('.name').textContent = this.name;
 
             // By now the rows loaded with it have their height.
             if (this.#wantsReveal) {
@@ -85,7 +85,7 @@ export class FileRow {
         update(element) {
             element.hidden = this.hidden;
             element.classList.toggle('modified', this.modified);
-            showStatus(element, this.#name, this.status);
+            showStatus(element, this.name, this.status);
             element.setAttribute('tabindex', this.tabStop ? 0 : -1);
             element.setAttribute('aria-selected', String(this.selected));
         },

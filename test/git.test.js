@@ -24,7 +24,7 @@ it('gives the folder the status of a directory it is in', () => {
 
 describe('git status', () => {
     let directory;
-    const { gitStatus } = gitApi();
+    const { gitStatus, gitRevert } = gitApi();
     const at = (name) => GLib.build_filenamev([directory, name]);
 
     const write = (name, text) => {
@@ -89,6 +89,75 @@ describe('git status', () => {
         expect(await statuses(directory)).toEqual({ file: 'staged' });
         write('file', '333');
         expect(await statuses(directory)).toEqual({ file: 'modified' });
+    });
+
+    describe('revert', () => {
+        const read = (name) => new TextDecoder().decode(GLib.file_get_contents(at(name))[1]);
+
+        beforeEach(() => {
+            for (const name of ['top', 'src/a', 'src/b', 'src/gone', 'src/[ab]']) write(name, 'committed');
+            git('init', '-q');
+            git('add', '.');
+            git('commit', '-qm', 'First');
+        });
+
+        it('puts back one file, staged or not, and no other', async () => {
+            write('src/[ab]', 'staged');
+            write('src/a', 'changed');
+            git('add', '.');
+            write('src/[ab]', 'changed again');
+            await gitRevert(at('src/[ab]'));
+
+            expect(read('src/[ab]')).toBe('committed');
+            expect(await statuses(directory)).toEqual({ 'src/a': 'staged' });
+        });
+
+        it('puts back all in a directory, but keeps new files', async () => {
+            write('top', 'changed');
+            write('src/a', 'changed');
+            git('rm', '-q', 'src/gone');
+            GLib.unlink(at('src/b'));
+            write('src/added', 'new');
+            git('add', 'src/added');
+            write('src/untracked', 'new');
+            await gitRevert(at('src'));
+
+            expect(['src/a', 'src/b', 'src/gone'].map(read)).toEqual(['committed', 'committed', 'committed']);
+            expect(['src/added', 'src/untracked'].map(read)).toEqual(['new', 'new']);
+            expect(await statuses(directory)).toEqual({
+                top: 'modified', 'src/added': 'untracked', 'src/untracked': 'untracked',
+            });
+        });
+
+        it('only unstages a new file, or a directory of them', async () => {
+            write('added', 'new');
+            write('new/added', 'new');
+            git('add', '.');
+            await gitRevert(at('added'));
+            await gitRevert(at('new'));
+
+            expect([read('added'), read('new/added')]).toEqual(['new', 'new']);
+            expect(await statuses(directory)).toEqual({ added: 'untracked', new: 'untracked' });
+        });
+
+        it('settles a conflict with what was committed', async () => {
+            git('checkout', '-qb', 'other');
+            write('top', 'theirs');
+            git('commit', '-qam', 'Theirs');
+            git('checkout', '-q', '-');
+            write('top', 'ours, longer');
+            git('commit', '-qam', 'Ours');
+            expect(() => git('merge', '-q', 'other')).toThrow();
+            expect(await statuses(directory)).toEqual({ top: 'conflicted' });
+
+            await gitRevert(at('top'));
+            expect(read('top')).toBe('ours, longer');
+            expect(await statuses(directory)).toEqual({});
+        });
+
+        it('says why it failed', async () => {
+            await expectAsync(gitRevert(at('missing'))).toBeRejectedWithError(/missing/);
+        });
     });
 
     it('is empty for a folder that is not in a repository', async () => {

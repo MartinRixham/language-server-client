@@ -1,10 +1,12 @@
 import { Binding, Text } from './lib/datum/Datum.js';
 import { loadTemplate } from './lib/files.js';
+import { Menu } from './lib/menu.js';
 import { ToggleButton } from './lib/toggle-button.js';
 
+import { openContextMenu } from './context-menu.js';
 import { DirectoryRow } from './directory-row.js';
 import { FileRow } from './file-row.js';
-import { GitStatus } from './git-status.js';
+import { canRevert, GitStatus } from './git-status.js';
 
 export class FileTree {
 
@@ -19,6 +21,8 @@ export class FileTree {
     #onOpen;
 
     #onError;
+
+    #onRevert;
 
     #selected = null;
 
@@ -39,9 +43,10 @@ export class FileTree {
     // Whether something may have changed since the refresh under way began.
     #stale = false;
 
-    constructor(onOpen, onError) {
+    constructor(onOpen, onError, onRevert) {
         this.#onOpen = onOpen;
         this.#onError = onError;
+        this.#onRevert = onRevert;
     }
 
     async onBind(element) {
@@ -60,8 +65,23 @@ export class FileTree {
                 }
             },
             keydown(event) { this.#keyDown(event); },
+            contextmenu(event) { this.#openMenu(event); },
         },
     });
+
+    #openMenu(event) {
+        const element = event.target.closest('.tree-row');
+        const row = [...this.#allRows()].find((found) => found.isAt(element));
+
+        if (!row || !canRevert(row.status)) return;
+
+        event.preventDefault();
+
+        const menu = new Menu([[
+            { label: 'Revert Changes…', action: () => this.#onRevert(row.path, row.name) },
+        ]]);
+        openContextMenu(menu, event.clientX, event.clientY);
+    }
 
     #keyDown(event) {
         if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;

@@ -631,6 +631,79 @@ describe('the workspace', () => {
         });
     });
 
+    describe('reverting', () => {
+        let a;
+        let source;
+
+        beforeEach(async () => {
+            api.askToRevert = async () => true;
+            api.gitRevert = async () => {
+                api.readFile = async () => ({ text: 'committed\n', etag: 'reverted' });
+            };
+            await workspace.restore();
+            a = await open('/project/a.txt');
+            source = await bind(a);
+        });
+
+        it('shows the reverted text in an open file, which can be undone', async () => {
+            await workspace.revert('/project', 'project');
+            expect(callsOf('askToRevert')).toEqual([['project']]);
+            expect(callsOf('gitRevert')).toEqual([['/project']]);
+            expect(source.value).toBe('committed');
+            expect(a.modified).toBe(false);
+
+            workspace.undo();
+            expect(source.value).toBe('text of /project/a.txt');
+            await workspace.save();
+            expect(callsOf('writeFile')).toEqual([[a.path, 'text of /project/a.txt\n', 'reverted']]);
+        });
+
+        it('discards unsaved changes to a file that git put back', async () => {
+            source.value = 'changed';
+            a.source().events.input({}, source);
+            expect(a.modified).toBe(true);
+            await workspace.revert(a.path, 'a.txt');
+            expect(source.value).toBe('committed');
+            expect(a.modified).toBe(false);
+        });
+
+        it('saves what is to save itself first, so it does not come back', async () => {
+            api.lastFolder = async () => ({ ...project, repository: true });
+            await workspace.restore();
+            a = await open('/project/a.txt');
+            await type(a, 'changed');
+            await workspace.revert(a.path, 'a.txt');
+
+            const names = calls.map(([name]) => name);
+            expect(names.indexOf('writeFile')).toBeGreaterThan(-1);
+            expect(names.indexOf('writeFile')).toBeLessThan(names.indexOf('gitRevert'));
+            expect(a.modified).toBe(false);
+        });
+
+        it('leaves alone a file that did not change on disk, or is elsewhere', async () => {
+            api.gitRevert = async () => { };
+            await type(a, 'changed');
+            await workspace.revert(a.path, 'a.txt');
+            expect(a.modified).toBe(true);
+
+            const { length } = callsOf('readFile');
+            await workspace.revert('/project/a', 'a');
+            expect(callsOf('readFile').length).toBe(length);
+        });
+
+        it('does nothing if the user cancels', async () => {
+            api.askToRevert = async () => false;
+            await workspace.revert(a.path, 'a.txt');
+            expect(callsOf('gitRevert')).toEqual([]);
+        });
+
+        it('reports a failure', async () => {
+            api.gitRevert = async () => { throw new Error('index.lock exists'); };
+            await workspace.revert(a.path, 'a.txt');
+            expect(toasts()).toEqual(['a.txt: index.lock exists']);
+        });
+    });
+
     describe('going back and forward', () => {
         beforeEach(async () => {
             await workspace.restore();

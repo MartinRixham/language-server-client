@@ -4,6 +4,14 @@ const PRECEDENCE = ['untracked', 'added', 'staged', 'modified', 'conflicted'];
 // Those that hold for everything inside a directory that has them.
 const INHERITED = new Set(['untracked', 'ignored']);
 
+// Those with something for git to put back. A deleted file has no row, but the
+// directory it was in shows as modified.
+const REVERTIBLE = new Set(['added', 'staged', 'modified', 'conflicted']);
+
+export function canRevert(status) {
+    return REVERTIBLE.has(status);
+}
+
 function parentOf(path) {
     return path.slice(0, path.lastIndexOf('/'));
 }

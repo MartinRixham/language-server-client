@@ -18,7 +18,8 @@ export class Workspace {
 
     toasts = new ToastOverlay();
 
-    fileTree = new FileTree((path, name) => this.open(path, name), (error) => this.#report(error));
+    fileTree = new FileTree((path, name) => this.open(path, name), (error) => this.#report(error),
+        (path, name) => this.revert(path, name));
 
     sidebarEdge = new SidebarEdge();
 
@@ -238,6 +239,43 @@ export class Workspace {
             }
         }
         return false;
+    }
+
+    // Has git put a file or directory back to how it was last committed, if the
+    // user agrees.
+    async revert(path, name) {
+        try {
+            if (!await app.api.call('askToRevert', name)) return;
+
+            // Or changes still to be saved would come back after it.
+            if (this.#autoSaves) {
+                await this.#autoSave();
+            }
+
+            await app.api.call('gitRevert', path);
+        }
+        catch (e) {
+            this.#report(e, name);
+        }
+
+        // Even if it failed, as it may have done some of it.
+        await this.#reloadInside(path);
+        this.refresh();
+    }
+
+    // Shows what is now on disk in the open files at the path, or inside it.
+    async #reloadInside(path) {
+        const files = [...this.openFiles].filter((file) =>
+            file.path === path || file.path.startsWith(`${path}/`));
+
+        for (const file of files) {
+            try {
+                await file.reload();
+            }
+            catch (e) {
+                this.#report(e, file.name);
+            }
+        }
     }
 
     // Whether there are no changes left that the user wants: they were

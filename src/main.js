@@ -8,10 +8,13 @@ import { closeApi } from './launcher/close.js';
 import { fileApi } from './launcher/files.js';
 import { folderApi } from './launcher/folder.js';
 import { gitApi } from './launcher/git.js';
+import { revertApi } from './launcher/revert.js';
 import { sidebarApi } from './launcher/sidebar.js';
 
 const ID = 'io.github.martinrixham.lsc';
 
-const api = { ...fileApi(), ...folderApi(ID), ...gitApi(), ...closeApi(), ...sidebarApi(ID) };
+const api = {
+    ...fileApi(), ...folderApi(ID), ...gitApi(), ...revertApi(), ...closeApi(), ...sidebarApi(ID),
+};
 
 System.exit(run(ID, undefined, 1000, 680, 'frontend', api));

@@ -84,5 +84,36 @@ export function gitApi() {
 
             return parseStatus(status.output, folder, prefix.output.replace(/\n$/, ''));
         },
+
+        // Puts a file, or all in a directory, back to how it was last committed,
+        // in the index and the working tree. Files that are not in that commit
+        // are only taken out of the index, as git could not bring them back.
+        async gitRevert(path) {
+            const git = GLib.find_program_in_path('git');
+
+            if (!git) {
+                throw new Error('Git is not installed');
+            }
+
+            const run = async (...args) => {
+                // A name can have characters that mean something in a pathspec.
+                const result = await runGit(git, GLib.path_get_dirname(path),
+                    '--literal-pathspecs', ...args, '--', GLib.path_get_basename(path));
+
+                if (!result.ok) {
+                    throw new Error(result.error);
+                }
+
+                return result.output;
+            };
+
+            // Doing both at once would delete the files that are not in HEAD.
+            await run('restore', '--source=HEAD', '--staged');
+
+            // Git fails if there is nothing to restore.
+            if (await run('ls-files')) {
+                await run('restore', '--worktree');
+            }
+        },
     };
 }

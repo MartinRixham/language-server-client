@@ -553,4 +553,72 @@ describe('the file tree', () => {
             expect(tabStops()).toEqual(['/project/README.md']);
         });
     });
+
+    describe('its context menu', () => {
+        let listeners;
+        let messages;
+        let reverted;
+
+        const openOn = async (row) => {
+            const element = new FakeElement();
+            element.closest = () => element;
+            await row.row().init(element);
+            tree.tree().events.contextmenu({
+                target: element, clientX: 10.4, clientY: 20, preventDefault() { },
+            });
+        };
+
+        beforeEach(async () => {
+            messages = [];
+            reverted = [];
+            // The rows ask for their icons through the same API.
+            listDirectory = async (path) => directories[path] ?? path;
+            globalThis.document = {
+                documentElement: {
+                    dataset: {}, style: { getPropertyValue: () => '' }, classList: { contains: () => false },
+                },
+            };
+            window.webkit = { messageHandlers: { appPopup: { postMessage: (message) => messages.push(message) } } };
+            // The menu listens only once, for as long as the page is there.
+            listeners = window.popupListeners ??= [];
+            window.addEventListener = (_, listener) => listeners.push(listener);
+
+            gitStatus = async () => [
+                { path: '/project/src/app.js', status: 'modified' },
+                { path: '/project/README.md', status: 'untracked' },
+            ];
+            tree = new FileTree(() => { }, () => { }, (...args) => reverted.push(args));
+            await tree.openFolder({ path: '/project', name: 'project' });
+            await settle();
+        });
+
+        afterEach(() => {
+            delete globalThis.document;
+            delete window.webkit;
+            delete window.addEventListener;
+        });
+
+        it('reverts a file or directory that has changed', async () => {
+            const [src] = tree.treeRows;
+            await click(src);
+
+            for (const row of [src, src.children[1]]) {
+                await openOn(row);
+                const { id, type, anchor, data } = messages.at(-1);
+                expect([type, anchor.x, anchor.y]).toEqual(['open', 10, 20]);
+                expect(data.sections).toEqual([['Revert Changes…']]);
+                listeners.forEach((listener) => listener({ detail: { id, type: 'activate', value: [0, 0] } }));
+            }
+
+            expect(reverted).toEqual([['/project/src', 'src'], ['/project/src/app.js', 'app.js']]);
+        });
+
+        it('does not open where there is nothing to revert', async () => {
+            const [src, readme] = tree.treeRows;
+            await click(src);
+            await openOn(readme);
+            await openOn(src.children[0]);
+            expect(messages).toEqual([]);
+        });
+    });
 });
