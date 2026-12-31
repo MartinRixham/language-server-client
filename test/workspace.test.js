@@ -26,6 +26,9 @@ describe('the workspace', () => {
     let header;
     let workspace;
 
+    // Gives the page what it waits for from the language servers.
+    let tell;
+
     // The arguments of each call of the launcher's function.
     const callsOf = (name) => calls.filter(([called]) => called === name).map(([, ...args]) => args);
 
@@ -76,6 +79,16 @@ describe('the workspace', () => {
             writeFile: async () => ({ etag: 'written' }),
             askToSave: async () => 'cancel',
             setModified: async () => { },
+            openDocument: async () => { },
+            changeDocument: async () => { },
+            saveDocument: async () => { },
+            stopServers: async () => { },
+            nextProblems: () => {
+                const next = hold();
+                tell = next.resolve;
+
+                return next.promise;
+            },
         };
 
         globalThis.app = {
@@ -461,6 +474,80 @@ describe('the workspace', () => {
             await open('/project/b.txt');
             workspace.back();
             expect(callsOf('gitVersions')).toEqual([['/project/a.txt'], ['/project/b.txt'], ['/project/a.txt']]);
+        });
+    });
+
+    describe('the problems that a language server finds', () => {
+        const path = '/project/a.txt';
+        const problem = {
+            start: { line: 0, column: 0 }, end: { line: 0, column: 4 }, severity: 'error', message: 'No such thing',
+        };
+        const marked = (text) => `<span data-severity="error" data-problems="0">${text}</span>`;
+        let opened;
+        let source;
+        let html;
+
+        const edit = (text) => {
+            source.value = text;
+            opened.source().events.input({}, source);
+        };
+
+        beforeEach(async () => {
+            await workspace.restore();
+            opened = await open(path);
+            source = await bind(opened);
+            html = () => source.closest().querySelector('.problems').innerHTML;
+        });
+
+        it('are underlined, and in a tooltip', async () => {
+            expect(callsOf('openDocument')).toEqual([['/project', path, 1, 'text of /project/a.txt\n']]);
+            tell([{ path, version: 1, problems: [problem] }, { path: '/project/other', version: 1, problems: [] }]);
+            await settle();
+            expect(html()).toBe(`${marked('text')} of /project/a.txt\n`);
+
+            source.closest().querySelectorAll = () => [{
+                dataset: { problems: '0' },
+                getClientRects: () => [{ left: 10, right: 20, top: 10, bottom: 20 }],
+            }];
+            opened.source().events.mousemove({ clientX: 15, clientY: 15 }, source);
+            expect(source.title).toBe('No such thing');
+            opened.source().events.mousemove({ clientX: 25, clientY: 15 }, source);
+            expect(source.title).toBe('');
+
+            tell([{ path, version: 1, problems: [] }]);
+            await settle();
+            expect(html()).toBe('');
+        });
+
+        it('move as the user types, and are looked for again on saving', async () => {
+            tell([{ path, version: 1, problems: [problem] }]);
+            await settle();
+            edit('my text of /project/a.txt');
+            const moved = `my ${marked('text')} of /project/a.txt\n`;
+            expect(html()).toBe(moved);
+            // It has not been told of the change yet.
+            tell([{ path, version: 1, problems: [problem] }]);
+            await settle();
+            expect(html()).toBe(moved);
+
+            await workspace.save();
+            expect(callsOf('changeDocument')).toEqual([[path, 2, 'my text of /project/a.txt\n']]);
+            expect(callsOf('saveDocument')).toEqual([[path]]);
+
+            tell([{ path, version: 1, problems: [] }]);
+            await settle();
+            expect(html()).toBe(moved);
+            tell([{ path, version: 2, problems: [problem] }]);
+            await settle();
+            expect(html()).toBe(`${marked('my t')}ext of /project/a.txt\n`);
+        });
+
+        it('are forgotten with the folder', async () => {
+            const stops = callsOf('stopServers').length;
+            await workspace.chooseFolder();
+            await open('/other/a.txt');
+            expect(callsOf('stopServers').length).toBe(stops + 1);
+            expect(callsOf('openDocument').at(-1).slice(0, 3)).toEqual(['/other', '/other/a.txt', 1]);
         });
     });
 

@@ -1,0 +1,340 @@
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+
+import { encodeMessage, MessageReader } from './message-reader.js';
+
+Gio._promisify(Gio.InputStream.prototype, 'read_bytes_async');
+Gio._promisify(Gio.OutputStream.prototype, 'write_all_async');
+
+const CHUNK = 64 * 1024;
+
+// How long a server has to exit when asked to, in milliseconds.
+const EXIT_TIME = 2000;
+
+const METHOD_NOT_FOUND = -32601;
+
+// The server had something better to do, and is to be asked again.
+const SERVER_CANCELLED = -32802;
+const RETRY_DELAY = 500;
+const MAX_RETRIES = 5;
+
+// Of the protocol's severities. The last, 4, is a hint, which is no problem.
+const SEVERITIES = [undefined, 'error', 'warning', 'info'];
+
+const CAPABILITIES = {
+    general: { positionEncodings: ['utf-16'] },
+    textDocument: {
+        synchronization: { didSave: true },
+        // Though it is not shown. Otherwise clangd gives it as problems of their own.
+        publishDiagnostics: { versionSupport: true, relatedInformation: true },
+        diagnostic: { relatedInformation: true },
+    },
+    workspace: {
+        workspaceFolders: true,
+        diagnostics: { refreshSupport: true },
+    },
+};
+
+const uriOf = (path) => Gio.File.new_for_path(path).get_uri();
+
+const delay = (time) => new Promise((resolve) => {
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, time, () => {
+        resolve();
+        return GLib.SOURCE_REMOVE;
+    });
+});
+
+function problemOf({ range, severity = 1, message, source }) {
+    return {
+        start: { line: range.start.line, column: range.start.character },
+        end: { line: range.end.line, column: range.end.character },
+        severity: SEVERITIES[severity],
+        // It can be Markdown, in a later version of the protocol.
+        message: message?.value ?? message,
+        source: source ?? null,
+    };
+}
+
+// Talks to one language server, about the files open in one folder.
+export class LanguageClient {
+
+    // Whether the server may still have something to say.
+    running = true;
+
+    #process;
+
+    #folder;
+
+    #onProblems;
+
+    // By path: { version, pushed, pulled }. The last two are the problems that
+    // the server gave without being asked, and when it was.
+    #documents = new Map();
+
+    // What to call with the response to each request, by its id.
+    #requests = new Map();
+
+    #lastId = 0;
+
+    // What to send once the server is ready; null when it is.
+    #waiting = [];
+
+    #writing = Promise.resolve();
+
+    // Whether it is to be asked for problems.
+    #pulls = false;
+
+    // `argv` starts the server. onProblems(path, version, problems) is called
+    // with all there are in an open file, each { start, end, severity, message,
+    // source }, where start and end are { line, column }, from 0. The version is
+    // the one they are of, as far as the server says.
+    constructor(argv, folder, options, onProblems) {
+        this.#folder = folder;
+        this.#onProblems = onProblems;
+
+        const launcher = new Gio.SubprocessLauncher({
+            flags: Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE
+                | Gio.SubprocessFlags.STDERR_SILENCE,
+        });
+        // What a server runs, such as Python, may load what is in its own
+        // directory, so that is not the folder.
+        launcher.set_cwd('/');
+        this.#process = launcher.spawnv(argv);
+
+        this.#listen();
+        this.#initialise(options);
+    }
+
+    async #initialise(options) {
+        const uri = uriOf(this.#folder);
+        const response = await this.#request('initialize', {
+            // In Flatpak, this would not be its id to the server.
+            processId: null,
+            clientInfo: { name: 'Language Server Client' },
+            rootUri: uri,
+            workspaceFolders: [{ uri, name: GLib.path_get_basename(this.#folder) }],
+            initializationOptions: options,
+            capabilities: CAPABILITIES,
+        }, true);
+
+        // It may have been stopped meanwhile.
+        if (!response.result || !this.running) {
+            this.stop();
+            return;
+        }
+
+        this.#pulls = !!response.result.capabilities?.diagnosticProvider;
+
+        const waiting = this.#waiting;
+        this.#waiting = null;
+        this.#notify('initialized', {});
+
+        for (const message of waiting) {
+            this.#write(message);
+        }
+
+        this.#pullAll();
+    }
+
+    open(path, language, version, text) {
+        this.#documents.set(path, { version, pushed: [], pulled: [] });
+        this.#notify('textDocument/didOpen', {
+            textDocument: { uri: uriOf(path), languageId: language, version, text },
+        });
+        this.pull(path);
+    }
+
+    has(path) {
+        return this.#documents.has(path);
+    }
+
+    change(path, version, text) {
+        this.#documents.get(path).version = version;
+        this.#notify('textDocument/didChange', {
+            textDocument: { uri: uriOf(path), version },
+            contentChanges: [{ text }],
+        });
+        this.pull(path);
+    }
+
+    save(path) {
+        this.#notify('textDocument/didSave', { textDocument: { uri: uriOf(path) } });
+        this.pull(path);
+    }
+
+    // Asks for a file's problems, if the server does not give them unasked. They
+    // can change with other files.
+    async pull(path) {
+        const document = this.#documents.get(path);
+        const { version } = document;
+
+        for (let tries = 0; this.#pulls && this.running && document.version === version; tries++) {
+            const { result, error } = await this.#request('textDocument/diagnostic',
+                { textDocument: { uri: uriOf(path) } });
+
+            if (error?.code === SERVER_CANCELLED && tries < MAX_RETRIES) {
+                await delay(RETRY_DELAY);
+                continue;
+            }
+
+            if (result?.items && this.running && document.version === version) {
+                document.pulled = result.items;
+                this.#report(path, document, version);
+            }
+
+            return;
+        }
+    }
+
+    #pullAll() {
+        for (const path of this.#documents.keys()) {
+            this.pull(path);
+        }
+    }
+
+    // Has the server exit, and says no more.
+    async stop() {
+        if (!this.running) return;
+
+        this.running = false;
+        this.#waiting = null;
+        const process = this.#process;
+        let exited = false;
+        process.wait_async(null, () => { exited = true; });
+
+        delay(EXIT_TIME).then(() => {
+            if (!exited) {
+                process.force_exit();
+            }
+        });
+
+        this.#request('shutdown', undefined);
+        this.#notify('exit', undefined);
+    }
+
+    #report(path, { pushed, pulled }, version) {
+        this.#onProblems(path, version, [...pushed, ...pulled]
+            .filter(({ severity = 1 }) => SEVERITIES[severity])
+            .map(problemOf));
+    }
+
+    // The response, which has an `error` if the server has gone. `first` is for
+    // what does not wait until it is ready.
+    #request(method, params, first = false) {
+        const id = ++this.#lastId;
+
+        return new Promise((resolve) => {
+            this.#requests.set(id, resolve);
+            this.#send({ id, method, params }, first);
+        });
+    }
+
+    #notify(method, params) {
+        this.#send({ method, params });
+    }
+
+    #send(message, first = false) {
+        if (this.#waiting && !first) {
+            this.#waiting.push(message);
+        }
+        else {
+            this.#write(message);
+        }
+    }
+
+    // One at a time, as a stream allows. If the server is gone, reading from it
+    // finds that out.
+    #write(message) {
+        const bytes = encodeMessage({ jsonrpc: '2.0', ...message });
+
+        this.#writing = this.#writing
+            .then(() => this.#process.get_stdin_pipe().write_all_async(bytes, GLib.PRIORITY_DEFAULT, null))
+            .catch(() => { });
+    }
+
+    async #listen() {
+        const stream = this.#process.get_stdout_pipe();
+        const reader = new MessageReader();
+
+        try {
+            for (;;) {
+                const chunk = (await stream.read_bytes_async(CHUNK, GLib.PRIORITY_DEFAULT, null)).toArray();
+                if (!chunk.length) break;
+
+                for (const message of reader.read(chunk)) {
+                    this.#receive(message);
+                }
+            }
+        }
+        catch (e) {
+            logError(e, 'Reading from a language server');
+            this.#process.force_exit();
+        }
+
+        this.#gone();
+    }
+
+    // What the server last said no longer holds once it has gone.
+    #gone() {
+        const failed = this.running;
+        this.running = false;
+
+        for (const resolve of this.#requests.values()) {
+            resolve({ error: { message: 'The language server has gone' } });
+        }
+
+        this.#requests.clear();
+
+        if (failed) {
+            for (const [path, { version }] of this.#documents) {
+                this.#onProblems(path, version, []);
+            }
+        }
+    }
+
+    #receive(message) {
+        if (message.method === undefined) {
+            this.#requests.get(message.id)?.(message);
+            this.#requests.delete(message.id);
+        }
+        else if (message.id !== undefined) {
+            this.#answer(message);
+        }
+        else if (message.method === 'textDocument/publishDiagnostics' && this.running) {
+            this.#take(message.params);
+        }
+    }
+
+    #take({ uri, version, diagnostics }) {
+        // Servers differ in which characters they escape.
+        const path = Gio.File.new_for_uri(uri).get_path();
+        const document = this.#documents.get(path);
+
+        // They can be of files that are not open, too.
+        if (document) {
+            document.pushed = diagnostics;
+            this.#report(path, document, version ?? document.version);
+        }
+    }
+
+    #answer({ id, method, params }) {
+        const results = {
+            'workspace/configuration': () => params.items.map(() => null),
+            'workspace/workspaceFolders': () => [
+                { uri: uriOf(this.#folder), name: GLib.path_get_basename(this.#folder) },
+            ],
+            'workspace/diagnostic/refresh': () => {
+                this.#pullAll();
+                return null;
+            },
+            'client/registerCapability': () => null,
+            'client/unregisterCapability': () => null,
+            'window/workDoneProgress/create': () => null,
+            'window/showMessageRequest': () => null,
+        };
+
+        this.#write(Object.hasOwn(results, method)
+            ? { id, result: results[method]() }
+            : { id, error: { code: METHOD_NOT_FOUND, message: `No such method: ${method}` } });
+    }
+}

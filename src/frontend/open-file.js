@@ -6,6 +6,7 @@ import { highlight, languageOf } from './highlight.js';
 import { History } from './history.js';
 import { detectIndent, indentAt, indentLines, unindentLines } from './indent.js';
 import { LineStatus, normalise, statusHtml } from './line-status.js';
+import { moveProblems, placeProblems, problemsHtml } from './problems.js';
 import { linesInView, linesToDraw } from './visible-lines.js';
 
 // Colouring a longer file at every key press would be slow.
@@ -44,7 +45,7 @@ export class OpenFile {
     // The text's lines.
     #lines = [];
 
-    // Which of them are drawn in colour, as [first, end].
+    // Which of them are drawn, in colour and with their problems, as [first, end].
     #drawn = [0, 0];
 
     // Notices when the page is shown, or has room for more lines.
@@ -92,6 +93,9 @@ export class OpenFile {
     // The HTML that shows it.
     #statusHtml = '';
 
+    // What a language server finds wrong, as placeProblems gives it.
+    #problems = [];
+
     // How many times it was asked for.
     #statusReads = 0;
 
@@ -108,6 +112,23 @@ export class OpenFile {
         this.#highlight = (source, from, to) => highlight(source, language, from, to);
         this.#onModified = onModified;
         this.#onEdited = onEdited;
+    }
+
+    // The text as saving would write it, but for how its lines end.
+    get contents() {
+        // An empty file has no lines to end.
+        return this.#text && `${this.#text}\n`;
+    }
+
+    // Shows the problems that a language server found in `contents`, as they were
+    // then.
+    showProblems(problems, contents) {
+        const text = normalise(contents);
+        this.#problems = moveProblems(placeProblems(problems, text), text, this.#text);
+
+        if (this.#source) {
+            this.#drawProblems();
+        }
     }
 
     async onBind(element) {
@@ -184,8 +205,7 @@ export class OpenFile {
 
     async #write(overwrite) {
         const text = this.#text;
-        // An empty file has no lines to end.
-        const contents = text && `${text}\n`;
+        const { contents } = this;
         const { etag, conflict } = await app.api.call('writeFile', this.path,
             contents.replaceAll('\n', this.#lineEnd), overwrite ? null : this.#etag);
         if (conflict) return false;
@@ -225,7 +245,7 @@ export class OpenFile {
             element.scrollLeft = scrollLeft;
         }
         else {
-            this.#text = this.#savedText;
+            this.#setText(this.#savedText);
             this.#updateModified();
         }
     }
@@ -346,6 +366,15 @@ export class OpenFile {
                 this.#drawNewLines();
             },
             keydown(event, element) { this.#keyDown(event, element); },
+            // The text covers the underlines, so they get no events, or tooltips,
+            // of their own.
+            mousemove(event, element) {
+                const title = this.#problemsAt(event).map(({ message }) => message).join('\n\n');
+
+                if (title !== element.title) {
+                    element.title = title;
+                }
+            },
         },
     });
 
@@ -385,8 +414,13 @@ export class OpenFile {
         this.#textChanged(element);
     }
 
+    #setText(text) {
+        this.#problems = moveProblems(this.#problems, this.#text, text);
+        this.#text = text;
+    }
+
     #textChanged(element) {
-        this.#text = element.value;
+        this.#setText(element.value);
         this.#render();
         this.#updateModified();
         this.#onEdited();
@@ -397,14 +431,14 @@ export class OpenFile {
         if (highlighter) {
             this.#hasGrammar = true;
             this.#highlight = highlighter;
-            this.#drawColours();
+            this.#drawLines();
         }
     }
 
     #render() {
         const page = this.#source.closest('.page');
         this.#lines = this.#text.split('\n');
-        this.#drawColours();
+        this.#drawLines();
 
         const numbers = page.querySelector('.line-numbers');
         const count = this.#lines.length;
@@ -416,39 +450,57 @@ export class OpenFile {
         this.#renderStatus();
     }
 
-    // Draws the lines in view, and some around them, in colour. The rest would
-    // take most of the time, at every key press.
+    // Draws the lines in view, and some around them. The rest would take most of
+    // the time, at every key press.
+    #drawLines() {
+        this.#drawn = linesToDraw(this.#linesInView(), this.#lines.length);
+        this.#drawColours();
+        this.#drawProblems();
+    }
+
     #drawColours() {
         const page = this.#source.closest('.page');
         const colours = page.querySelector('.colours');
         const long = this.#text.length > MAX_HIGHLIGHTED;
         page.classList.toggle('plain', long);
 
-        if (long) {
-            colours.innerHTML = '';
-            return;
-        }
+        // Some grammars need the last line to end too. The copy looks the same.
+        colours.innerHTML = long ? '' : this.#drawnHtml((from, to) => this.#highlight(`${this.#text}\n`, from, to));
+    }
 
-        const [first, end] = linesToDraw(this.#linesInView(), this.#lines.length);
-        this.#drawn = [first, end];
+    // Underlines the problems.
+    #drawProblems() {
+        this.#source.closest('.page').querySelector('.problems').innerHTML = this.#problems.length
+            ? this.#drawnHtml((from, to) => problemsHtml(`${this.#text}\n`, this.#problems, from, to))
+            : '';
+    }
 
+    // What `draw` makes of the lines to draw, given where in the text they start
+    // and end. Empty lines take the place of those before, to lay out as the
+    // textarea does.
+    #drawnHtml(draw) {
+        const [first, end] = this.#drawn;
         const from = lengthOf(this.#lines.slice(0, first));
         const to = from + lengthOf(this.#lines.slice(first, end));
 
-        // Empty lines take the place of those before, to lay out as the
-        // textarea does. Some grammars need the last line to end too. The copy
-        // looks the same.
-        colours.innerHTML = '\n'.repeat(first) + this.#highlight(`${this.#text}\n`, from, to);
+        return '\n'.repeat(first) + draw(from, to);
+    }
+
+    // Those under the pointer.
+    #problemsAt({ clientX: x, clientY: y }) {
+        const marks = this.#source.closest('.page').querySelectorAll('.problems > [data-problems]');
+        const mark = [...marks].find((element) => [...element.getClientRects()].some((rect) =>
+            x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom));
+
+        return mark ? mark.dataset.problems.split(' ').map((index) => this.#problems[index]) : [];
     }
 
     // Draws again if any line now in view is not drawn.
     #drawNewLines() {
-        if (this.#text.length > MAX_HIGHLIGHTED) return;
-
         const [first, end] = this.#linesInView();
 
         if (first < this.#drawn[0] || end > this.#drawn[1]) {
-            this.#drawColours();
+            this.#drawLines();
         }
     }
 

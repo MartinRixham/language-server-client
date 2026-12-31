@@ -1,0 +1,7 @@
+[wrap-file]
+directory = node-aarch64
+lead_directory_missing = true
+source_url = https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.xz
+source_filename = node-v26.15.1-linux-arm64.tar.xz
+source_hash = 47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420
+patch_directory = node-aarch64

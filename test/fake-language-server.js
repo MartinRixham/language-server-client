@@ -1,0 +1,90 @@
+// A language server for the tests, run as a program: it finds a problem wherever
+// a file says "bad". Its argument is how: 'push' tells of them unasked, 'pull'
+// only when asked, and only the second time, 'die' exits at the text "die", and
+// 'gone' exits at once.
+
+import Gio from 'gi://Gio';
+import GioUnix from 'gi://GioUnix';
+import System from 'system';
+
+import { encodeMessage, MessageReader } from '../src/launcher/message-reader.js';
+
+const [mode] = ARGV;
+
+if (mode === 'gone') {
+    System.exit(1);
+}
+
+const input = new GioUnix.InputStream({ fd: 0 });
+const output = new GioUnix.OutputStream({ fd: 1 });
+const reader = new MessageReader();
+const texts = new Map();
+let ready = false;
+let refused = false;
+
+const send = (message) => output.write_all(encodeMessage({ jsonrpc: '2.0', ...message }), null);
+
+const find = (uri) => texts.get(uri).split('\n').flatMap((text, line) => {
+    const character = text.indexOf('bad');
+
+    return character < 0 ? [] : [{
+        range: { start: { line, character }, end: { line, character: character + 3 } },
+        severity: 1,
+        message: `Bad ${ready ? '' : 'too early '}ü`,
+        source: 'fake',
+    }, { range: { start: { line, character }, end: { line, character } }, severity: 4, message: 'A hint' }];
+});
+
+const take = (uri, version, text) => {
+    texts.set(uri, text);
+
+    if (mode === 'die' && text === 'die') {
+        System.exit(1);
+    }
+
+    if (mode !== 'pull') {
+        // As some do, it escapes more than it must.
+        send({
+            method: 'textDocument/publishDiagnostics',
+            params: { uri: uri.replace('(', '%28'), version, diagnostics: find(uri) },
+        });
+    }
+};
+
+const handlers = {
+    initialize: () => ({ result: { capabilities: mode === 'pull' ? { diagnosticProvider: {} } : {} } }),
+    initialized: () => {
+        send({ id: 'config', method: 'workspace/configuration', params: { items: [{}, {}] } });
+    },
+    'textDocument/didOpen': ({ textDocument: { uri, version, text } }) => take(uri, version, text),
+    'textDocument/didChange': ({ textDocument: { uri, version }, contentChanges: [{ text }] }) =>
+        take(uri, version, text),
+    'textDocument/diagnostic': ({ textDocument: { uri } }) => {
+        if (!refused) {
+            refused = true;
+
+            return { error: { code: -32802, message: 'Busy' } };
+        }
+
+        return { result: { kind: 'full', items: find(uri) } };
+    },
+    shutdown: () => ({ result: null }),
+    exit: () => System.exit(0),
+};
+
+for (;;) {
+    const bytes = input.read_bytes(4096, null).toArray();
+    if (!bytes.length) break;
+
+    for (const { id, method, params, result } of reader.read(bytes)) {
+        if (id === 'config') {
+            ready = JSON.stringify(result) === '[null,null]';
+        }
+
+        const response = handlers[method]?.(params);
+
+        if (response) {
+            send({ id, ...response });
+        }
+    }
+}

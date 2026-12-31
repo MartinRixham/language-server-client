@@ -1,0 +1,76 @@
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+
+Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async');
+
+// The servers that come with the app, which Meson downloads. In the source they
+// are links to those, so there may be none.
+const SERVERS = Gio.File.new_for_uri(import.meta.url).get_parent().resolve_relative_path('../servers').get_path();
+
+// Runs a command outside Flatpak's sandbox, where the compilers and packages are
+// that a server needs to understand the user's code.
+const ON_HOST = ['flatpak-spawn', '--host', '--watch-bus', '--directory=/'];
+
+async function outputOf(argv) {
+    const process = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+    const [output] = await process.communicate_utf8_async(null, null);
+
+    return process.get_successful() ? output.trim() : null;
+}
+
+// Where the host has a file of the app's, given where the sandbox does.
+export function hostPath(path, info = '/.flatpak-info') {
+    const instance = new GLib.KeyFile();
+    instance.load_from_file(info, GLib.KeyFileFlags.NONE);
+
+    return path.replace(/^\/app(?=\/)/, () => instance.get_string('Instance', 'app-path'));
+}
+
+// What starts the copy of a server that is in `directory`, or null if it is not
+// there. `place` gives where a file is to what will run it.
+export function bundledCommand({ command, bundled, tools = {} }, directory, arch, place = (path) => path) {
+    if (!bundled) return null;
+
+    const pathOf = (name) => GLib.build_filenamev([directory, name.replace('{arch}', arch)]);
+    const runs = (path) => GLib.file_test(path, GLib.FileTest.IS_EXECUTABLE);
+
+    const server = pathOf(bundled);
+    const node = pathOf('node-{arch}/bin/node');
+    const script = server.endsWith('.js');
+
+    if (!GLib.file_test(server, GLib.FileTest.EXISTS) || !runs(script ? node : server)) return null;
+
+    const variables = Object.entries(tools)
+        .map(([variable, tool]) => [variable, pathOf(tool)])
+        .filter(([, path]) => runs(path))
+        .map(([variable, path]) => `${variable}=${place(path)}`);
+
+    return [
+        ...(variables.length ? ['env', ...variables] : []),
+        ...(script ? [node, server] : [server]).map(place),
+        ...command.slice(1),
+    ];
+}
+
+// What starts a server: the app's own copy, or else the user's. Null if there is
+// neither.
+export async function findServer(server) {
+    const sandboxed = !!GLib.getenv('FLATPAK_ID');
+    const bundled = bundledCommand(server, SERVERS, await outputOf(['uname', '-m']),
+        sandboxed ? (path) => hostPath(path) : undefined);
+    const [program, ...args] = server.command;
+
+    if (!sandboxed) {
+        const path = bundled ? null : GLib.find_program_in_path(program);
+
+        return bundled ?? (path && [path, ...args]);
+    }
+
+    if (bundled) {
+        return [...ON_HOST, ...bundled];
+    }
+
+    const path = await outputOf([...ON_HOST, 'sh', '-c', 'command -v "$1"', 'sh', program]);
+
+    return path && [...ON_HOST, path, ...args];
+}

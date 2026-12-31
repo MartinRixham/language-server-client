@@ -17,14 +17,17 @@ submodule:
 
 ```sh
 git submodule update --init
-meson subprojects download
+meson setup build
+meson setup language-server/build language-server
 gjs -m src/main.js
 ```
 
-Meson downloads [Tree-sitter](https://tree-sitter.github.io/), and a grammar for each language
-it colours by its syntax. Without them, and for Vala, Meson and desktop entries,
-which have no grammar that suits them, the colours come from simpler patterns, if
-there are any for the language.
+Meson downloads [Tree-sitter](https://tree-sitter.github.io/), a grammar for each
+language it colours by its syntax. The second `meson setup` downloads the
+[language servers](#language-servers), without which it uses only your own.
+Without the grammars, and for Vala, Meson and desktop entries, which have none that
+suits them, the colours come from simpler patterns, if there are any for the
+language.
 
 To install it, install Prakriti and then this with the same prefix, as the
 installed editor finds Prakriti beside itself in `<prefix>/share`:
@@ -32,8 +35,32 @@ installed editor finds Prakriti beside itself in `<prefix>/share`:
 ```sh
 meson setup build --prefix="$HOME/.local"
 meson install -C build
+meson setup language-server/build language-server --prefix="$HOME/.local"
+meson install -C language-server/build
 lsc
 ```
+
+## Language servers
+
+Errors and warnings are underlined in the code as you type, with what is wrong in
+a tooltip. They come from [language servers](https://microsoft.github.io/language-server-protocol/),
+most of which are included, for x86-64 and 64-bit Arm. Meson downloads them, with
+the [Node.js](https://nodejs.org/) that some need.
+
+| Language               | Server                                                      |
+|------------------------|-------------------------------------------------------------|
+| JavaScript, TypeScript | TypeScript                                                  |
+| Python                 | Pyright                                                     |
+| Rust                   | rust-analyzer, which needs your own Cargo                   |
+| Shell                  | bash-language-server, with ShellCheck                       |
+| JSON, CSS, SCSS        | Visual Studio Code's                                        |
+| C, C++                 | your own `clangd`, if it is in your `PATH`                  |
+| Go                     | your own `gopls`, if it is in your `PATH`                   |
+
+The Flatpak runs them on the host, outside its sandbox, where your compilers and
+packages are. For that it has permission to run any command there. `rust-analyzer`
+is told not to run build scripts or macros, as opening a folder should not run
+what is in it, so it can miss some errors.
 
 ## Tests
 

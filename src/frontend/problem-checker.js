@@ -1,0 +1,106 @@
+// How long the user must stop typing for before a file is checked again.
+const CHECK_DELAY = 300;
+
+// Has the launcher's language servers look for problems in the open files, and
+// shows them there. There may be no server for a file, and so none to show.
+export class ProblemChecker {
+
+    #folder = null;
+
+    // By path: { file, version, contents, timer }, with what the server was last
+    // given, and the timer for giving it more.
+    #checks = new Map();
+
+    #listening = false;
+
+    // Forgets the files of any folder before.
+    openFolder(folder) {
+        for (const { timer } of this.#checks.values()) {
+            clearTimeout(timer);
+        }
+
+        this.#checks.clear();
+        this.#folder = folder;
+        this.#call('stopServers');
+
+        if (!this.#listening) {
+            this.#listening = true;
+            this.#listen();
+        }
+    }
+
+    // Checks a file, for the first time or because others may have changed.
+    check(file) {
+        const check = this.#checks.get(file.path);
+
+        if (check) {
+            this.#sendChange(check);
+        }
+        else {
+            this.#checks.set(file.path, { file, version: 1, contents: file.contents, timer: null });
+        }
+
+        const { version, contents } = this.#checks.get(file.path);
+        this.#call('openDocument', this.#folder, file.path, version, contents);
+    }
+
+    // Checks a file once the user stops typing in it.
+    edited(file) {
+        const check = this.#checks.get(file.path);
+
+        if (check) {
+            clearTimeout(check.timer);
+            check.timer = setTimeout(() => this.#sendChange(check), CHECK_DELAY);
+        }
+    }
+
+    saved(file) {
+        const check = this.#checks.get(file.path);
+
+        if (check) {
+            this.#sendChange(check);
+            this.#call('saveDocument', file.path);
+        }
+    }
+
+    #sendChange(check) {
+        clearTimeout(check.timer);
+        const { path, contents } = check.file;
+
+        if (contents !== check.contents) {
+            check.contents = contents;
+            check.version++;
+            this.#call('changeDocument', path, check.version, contents);
+        }
+    }
+
+    async #listen() {
+        for (;;) {
+            const found = await this.#call('nextProblems');
+            if (!found) break;
+
+            for (const { path, version, problems } of found) {
+                const check = this.#checks.get(path);
+
+                // Those of an older version are out of place, and there will be
+                // others.
+                if (check?.version === version) {
+                    check.file.showProblems(problems, check.contents);
+                }
+            }
+        }
+
+        this.#listening = false;
+    }
+
+    // What the launcher returns, or null if it fails, which is not worth a toast.
+    async #call(name, ...args) {
+        try {
+            return await app.api.call(name, ...args);
+        }
+        catch (error) {
+            console.warn(`${name}: ${error?.message ?? error}`);
+            return null;
+        }
+    }
+}

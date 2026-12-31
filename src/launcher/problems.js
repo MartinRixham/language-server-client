@@ -1,0 +1,125 @@
+import GLib from 'gi://GLib';
+
+import { findServer } from './find-server.js';
+import { LanguageClient } from './language-client.js';
+import { serverFor } from './language-servers.js';
+
+// What language servers find wrong in the open files. `find` gives what
+// starts a server, or null if there is none.
+export function problemApi(find = findServer) {
+    // A promise of the client for each server that a file has needed, or of null
+    // if there is none.
+    let clients = new Map();
+
+    // The problems still to give the page, by path.
+    const news = new Map();
+
+    // Gives them to the page, if it is waiting for any.
+    let deliver = null;
+
+    function stopWaiting() {
+        deliver?.();
+        deliver = null;
+    }
+
+    function tell(path, version, problems) {
+        news.set(path, { path, version, problems });
+        stopWaiting();
+    }
+
+    async function start(server, folder) {
+        const current = clients;
+
+        try {
+            const argv = await find(server);
+
+            // It may have been for a folder that is no longer open.
+            if (!argv || current !== clients) return null;
+
+            return new LanguageClient(argv, folder, server.options, (path, version, problems) => {
+                if (current === clients) {
+                    tell(path, version, problems);
+                }
+            });
+        }
+        catch (e) {
+            logError(e, `Starting ${server.command[0]}`);
+            return null;
+        }
+    }
+
+    // The client for a file, if its server is running.
+    async function clientFor(path) {
+        const client = await clients.get(serverFor(GLib.path_get_basename(path))?.server);
+
+        return client?.running ? client : null;
+    }
+
+    return {
+        // Has the language server for a file in the folder, if there is one, look
+        // for problems in it. The text is as the user has it, which may not be
+        // saved, and the version is any number that goes up when it changes. If it
+        // is open already, looks again, as other files may have changed.
+        async openDocument(folder, path, version, text) {
+            const found = serverFor(GLib.path_get_basename(path));
+            if (!found) return;
+
+            if (!clients.has(found.server)) {
+                clients.set(found.server, start(found.server, folder));
+            }
+
+            const client = await clientFor(path);
+
+            if (client?.has(path)) {
+                client.pull(path);
+            }
+            else {
+                client?.open(path, found.language, version, text);
+            }
+        },
+
+        async changeDocument(path, version, text) {
+            const client = await clientFor(path);
+
+            if (client?.has(path)) {
+                client.change(path, version, text);
+            }
+        },
+
+        async saveDocument(path) {
+            const client = await clientFor(path);
+
+            if (client?.has(path)) {
+                client.save(path);
+            }
+        },
+
+        // Waits until there are problems to tell of, and then gives
+        // [{ path, version, problems }], for each file where they have changed.
+        // The problems are all there are in it, as LanguageClient has them.
+        async nextProblems() {
+            // The page may have been loaded again, and the old one still waiting.
+            stopWaiting();
+
+            if (!news.size) {
+                await new Promise((resolve) => { deliver = resolve; });
+            }
+
+            const found = [...news.values()];
+            news.clear();
+
+            return found;
+        },
+
+        // Closes every document, and stops the servers.
+        stopServers() {
+            const stopping = clients;
+            clients = new Map();
+            news.clear();
+
+            for (const client of stopping.values()) {
+                client.then((started) => started?.stop());
+            }
+        },
+    };
+}

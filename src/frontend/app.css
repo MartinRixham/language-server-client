@@ -18,6 +18,9 @@
     --git-untracked:  light-dark(#0f6e74, #7fdbda);
     --git-conflicted: light-dark(#c01c28, #ff7b7b);
     --git-ignored:    var(--fg-muted);
+    --problem-error:   light-dark(#e01b24, #ff7b7b);
+    --problem-warning: light-dark(#c88800, #f8e45c);
+    --problem-info:    light-dark(#1a5fb4, #99c1f1);
 }
 
 .workspace { display: flex; height: 100%; }
@@ -176,7 +179,7 @@
 }
 
 .code { position: relative; flex: 1; min-width: 0; overflow: hidden; }
-.page .colours {
+.page :is(.colours, .problems) {
     position: absolute;
     top: 0;
     left: 0;
@@ -196,6 +199,13 @@
 }
 .page.plain .source { -webkit-text-fill-color: currentColor; }
 .page .source:focus-visible { outline: none; }
+
+/* Only the lines under the text show. */
+.page .problems { color: transparent; }
+.problems > [data-severity] { text-decoration: underline wavy 1.5px; text-decoration-skip-ink: none; }
+.problems > [data-severity="error"] { text-decoration-color: var(--problem-error); }
+.problems > [data-severity="warning"] { text-decoration-color: var(--problem-warning); }
+.problems > [data-severity="info"] { text-decoration-color: var(--problem-info); }
 
 .colours .comment { color: var(--code-comment); }
 .colours .string { color: var(--code-string); }

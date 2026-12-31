@@ -4,6 +4,7 @@ import { ToastOverlay } from './lib/toast-overlay.js';
 
 import { FileTree } from './file-tree.js';
 import { OpenFile } from './open-file.js';
+import { ProblemChecker } from './problem-checker.js';
 import { SidebarEdge } from './sidebar-edge.js';
 import { Trail } from './trail.js';
 
@@ -31,6 +32,8 @@ export class Workspace {
     #wanted = null;
 
     #trail = new Trail();
+
+    #problems = new ProblemChecker();
 
     #settling = false;
 
@@ -69,6 +72,10 @@ export class Workspace {
     refresh() {
         this.fileTree.refresh();
         this.#current?.refreshStatus();
+
+        if (this.#current) {
+            this.#problems.check(this.#current);
+        }
     }
 
     // Shows what has changed now that a file is saved. If it was overwritten, it
@@ -80,6 +87,8 @@ export class Workspace {
         else {
             this.fileTree.refreshFile(file.path);
         }
+
+        this.#problems.saved(file);
 
         if (file === this.#current) {
             file.refreshStatus();
@@ -107,6 +116,7 @@ export class Workspace {
         this.#trail.clear();
         this.#show(null);
         this.openFiles.splice(0, this.openFiles.length);
+        this.#problems.openFolder(folder.path);
         this.#filesChanged();
         this.hint = 'Choose a file to edit';
         await this.fileTree.openFolder(folder);
@@ -134,7 +144,7 @@ export class Workspace {
             file = this.#find(path);
             if (!file) {
                 file = new OpenFile(path, name, contents,
-                    (changed) => this.#fileChanged(changed), () => this.#fileEdited());
+                    (changed) => this.#fileChanged(changed), () => this.#fileEdited(file));
                 this.openFiles.push(file);
             }
         }
@@ -188,6 +198,7 @@ export class Workspace {
         if (file) {
             file.shown = true;
             file.refreshStatus();
+            this.#problems.check(file);
             this.hint = '';
         }
         this.fileTree.select(file?.path ?? null);
@@ -205,7 +216,9 @@ export class Workspace {
         this.#filesChanged();
     }
 
-    #fileEdited() {
+    #fileEdited(file) {
+        this.#problems.edited(file);
+
         if (this.#autoSaves) {
             clearTimeout(this.#autoSaveTimer);
             this.#autoSaveTimer = setTimeout(() => this.#autoSave(), AUTO_SAVE_DELAY);
@@ -306,6 +319,7 @@ export class Workspace {
         for (const file of files) {
             try {
                 await file.reload();
+                this.#problems.edited(file);
             }
             catch (e) {
                 this.#report(e, file.name);

@@ -51,6 +51,11 @@ export class FakeElement {
         this.attributes[name] = String(value);
     }
 
+    // Set by a test that needs any.
+    querySelectorAll() {
+        return [];
+    }
+
     querySelector(selector) {
         return this.#children.get(selector) ?? null;
     }
