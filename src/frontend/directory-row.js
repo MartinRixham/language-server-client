@@ -17,12 +17,18 @@ export class DirectoryRow {
 
     expanded = false;
 
+    // Whether `children` has been read, though there may be none.
+    filled = false;
+
     selected = false;
 
     // Whether Tab stops at this row, as it does at only one in the tree.
     tabStop = false;
 
     modified = false;
+
+    // Whether the tree's filter leaves it out.
+    hidden = false;
 
     // In Git; null if it has not changed.
     status = null;
@@ -74,6 +80,7 @@ export class DirectoryRow {
             element.querySelector('.name').textContent = this.name;
         },
         update(element) {
+            element.hidden = this.hidden;
             element.classList.toggle('expanded', this.expanded);
             element.classList.toggle('modified', this.modified);
             showStatus(element, this.name, this.status);
@@ -108,7 +115,8 @@ export class DirectoryRow {
         const loaded = await this.#load(this.path, this.depth + 1, (rows) => {
             // It may have been closed while it loaded, or closed and opened
             // again, and so filled already.
-            if (this.expanded && !this.children.length) {
+            if (this.expanded && !this.filled) {
+                this.filled = true;
                 this.children.push(...rows);
             }
         });
@@ -120,6 +128,7 @@ export class DirectoryRow {
 
     #collapse() {
         this.expanded = false;
+        this.filled = false;
         this.children.splice(0, this.children.length);
     }
 }

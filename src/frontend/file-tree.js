@@ -1,5 +1,6 @@
 import { Binding, Text } from './lib/datum/Datum.js';
 import { loadTemplate } from './lib/files.js';
+import { ToggleButton } from './lib/toggle-button.js';
 
 import { DirectoryRow } from './directory-row.js';
 import { FileRow } from './file-row.js';
@@ -10,6 +11,10 @@ export class FileTree {
     folder = '';
 
     treeRows = [];
+
+    // Leaves only what has changed, and the directories it is in.
+    changesFilter = new ToggleButton('Show Only Changed Files', 'actions/document-edit-symbolic.svg',
+        () => this.#applyFilter(), false, ['flat']);
 
     #onOpen;
 
@@ -23,6 +28,9 @@ export class FileTree {
     #modified = new Set();
 
     #path = null;
+
+    // Whether treeRows has been read, though there may be none.
+    #filled = false;
 
     #gitStatus = new GitStatus();
 
@@ -58,7 +66,7 @@ export class FileTree {
     #keyDown(event) {
         if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
 
-        const rows = [...this.#allRows()];
+        const rows = [...this.#allRows()].filter((row) => !row.hidden);
         const index = rows.findIndex((row) => row.isAt(event.target));
         if (index < 0) return;
 
@@ -94,20 +102,22 @@ export class FileTree {
     async openFolder({ path, name }) {
         this.folder = name;
         this.#path = path;
+        this.#filled = false;
         this.#modified.clear();
         this.#gitStatus = new GitStatus();
         this.treeRows.splice(0, this.treeRows.length);
 
         // The rows need not wait for it, as it can be slow.
-        this.refreshStatus();
+        this.refresh();
 
         await this.#load(path, 0, (rows) => {
             // Unless yet another folder was opened meanwhile.
-            if (this.folder === name && !this.treeRows.length) {
+            if (this.#path === path && !this.#filled) {
+                this.#filled = true;
                 this.treeRows.push(...rows);
 
                 if (rows.length) {
-                    this.#setCurrent(rows[0]);
+                    this.#setCurrent(rows.find((row) => !row.hidden) ?? rows[0]);
                 }
             }
         });
@@ -137,8 +147,12 @@ export class FileTree {
             if (!row) return;
 
             if (row.path === path) {
-                this.#setCurrent(row);
-                row.reveal();
+                // Tab could not stop at a row that is hidden.
+                if (!row.hidden) {
+                    this.#setCurrent(row);
+                    row.reveal();
+                }
+
                 return;
             }
 
@@ -164,11 +178,56 @@ export class FileTree {
                 row.modified = modified;
             }
         }
+
+        if (!this.changesFilter.active) return;
+
+        if (modified) {
+            this.#applyFilter();
+        }
+        else {
+            // If it was saved, git has yet to say that it has changed, and the
+            // row should not vanish until then.
+            this.refresh();
+        }
     }
 
-    // Has git look again at what has changed. It runs once at a time, and once
+    // Hides the rows that the filter leaves out. Directories stay open or closed
+    // as they were.
+    #applyFilter() {
+        for (const row of this.#allRows()) {
+            row.hidden = this.#leavesOut(row);
+        }
+
+        this.#keepTabStop();
+    }
+
+    // Moves the tab stop to the first row if its own is hidden or gone.
+    #keepTabStop() {
+        const shown = [...this.#allRows()].filter((row) => !row.hidden);
+
+        if (shown.length && !shown.includes(this.#current)) {
+            this.#setCurrent(shown[0]);
+        }
+    }
+
+    #leavesOut({ path }) {
+        if (!this.changesFilter.active) return false;
+
+        const status = this.#gitStatus.of(path);
+        const changed = status !== null && status !== 'ignored';
+
+        return !changed && !this.#modified.has(path) && !this.#hasModifiedInside(path);
+    }
+
+    // Whether a file in the directory has unsaved changes.
+    #hasModifiedInside(directory) {
+        return [...this.#modified].some((path) => path.startsWith(`${directory}/`));
+    }
+
+    // Looks again at which files there are, and has git look at what has
+    // changed. It runs once at a time, and once
     // more if asked meanwhile.
-    async refreshStatus() {
+    async refresh() {
         this.#stale = true;
 
         if (this.#refreshing || this.#path === null) return;
@@ -177,10 +236,60 @@ export class FileTree {
 
         while (this.#stale) {
             this.#stale = false;
-            await this.#readStatus(this.#path);
+            await Promise.all([this.#readStatus(this.#path), this.#reread(this.#path)]);
         }
 
         this.#refreshing = false;
+    }
+
+    // Adds rows for what is new in the folder, and removes those of what is
+    // gone, in every directory that is open. The others are read when opened.
+    async #reread(path) {
+        await this.#rereadInto(path, 0, () => (this.#path === path && this.#filled ? this.treeRows : null));
+        this.#keepTabStop();
+    }
+
+    // rowsNow() gives the directory's rows, or null if it has not got them.
+    async #rereadInto(path, depth, rowsNow) {
+        if (!rowsNow()) return;
+
+        let entries;
+        try {
+            entries = await app.api.call('listDirectory', path);
+        }
+        catch {
+            // It may be gone, in which case so is its row, from the directory
+            // it was in.
+            return;
+        }
+
+        // It may have been closed meanwhile.
+        const rows = rowsNow();
+        if (!rows) return;
+
+        this.#merge(rows, entries, depth);
+
+        await Promise.all([...rows].filter((row) => row.children).map((row) =>
+            this.#rereadInto(row.path, depth + 1, () => (row.filled ? row.children : null))));
+    }
+
+    // Makes the rows those of the entries, leaving alone any that already are,
+    // with what is open inside them. Both are in the same order.
+    #merge(rows, entries, depth) {
+        const directories = new Map(entries.map((entry) => [entry.path, entry.directory]));
+
+        for (let i = rows.length - 1; i >= 0; i--) {
+            // A file may also have become a directory, or the other way round.
+            if (directories.get(rows[i].path) !== !!rows[i].children) {
+                rows.splice(i, 1);
+            }
+        }
+
+        entries.forEach((entry, i) => {
+            if (rows[i]?.path !== entry.path) {
+                rows.splice(i, 0, this.#createRow(entry, depth));
+            }
+        });
     }
 
     async #readStatus(path) {
@@ -203,6 +312,8 @@ export class FileTree {
         for (const row of this.#allRows()) {
             row.status = this.#gitStatus.of(row.path);
         }
+
+        this.#applyFilter();
     }
 
     // Gives a directory's rows to add(rows), and resolves to whether it could.
@@ -219,24 +330,22 @@ export class FileTree {
             return false;
         }
 
-        add(entries.map((entry) => {
-            const row = this.#createRow(entry, depth);
-            row.selected = row.path === this.#selected;
-            row.modified = this.#modified.has(row.path);
-            row.status = this.#gitStatus.of(row.path);
-
-            return row;
-        }));
+        add(entries.map((entry) => this.#createRow(entry, depth)));
 
         return true;
     }
 
     #createRow(entry, depth) {
-        if (entry.directory) {
-            return new DirectoryRow(entry, depth, (...args) => this.#load(...args));
-        }
+        const row = entry.directory
+            ? new DirectoryRow(entry, depth, (...args) => this.#load(...args))
+            : new FileRow(entry, depth, () => this.#onOpen(entry.path, entry.name));
 
-        return new FileRow(entry, depth, () => this.#onOpen(entry.path, entry.name));
+        row.selected = row.path === this.#selected;
+        row.modified = this.#modified.has(row.path);
+        row.status = this.#gitStatus.of(row.path);
+        row.hidden = this.#leavesOut(row);
+
+        return row;
     }
 
     // Every row in the tree, each directory's followed by those inside it.

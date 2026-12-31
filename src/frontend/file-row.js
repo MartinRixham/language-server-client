@@ -16,6 +16,9 @@ export class FileRow {
 
     modified = false;
 
+    // Whether the tree's filter leaves it out.
+    hidden = false;
+
     // In Git; null if it has not changed.
     status = null;
 
@@ -80,6 +83,7 @@ export class FileRow {
             }
         },
         update(element) {
+            element.hidden = this.hidden;
             element.classList.toggle('modified', this.modified);
             showStatus(element, this.#name, this.status);
             element.setAttribute('tabindex', this.tabStop ? 0 : -1);

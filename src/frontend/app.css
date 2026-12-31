@@ -36,15 +36,23 @@
     cursor: default;
 }
 
-.folder-name {
+.folder-bar {
     flex: none;
-    padding: 9px 14px;
+    display: flex;
+    align-items: center;
+    padding: 0 6px 0 14px;
+}
+.folder-bar:has(> .folder-name:empty) { display: none; }
+
+.folder-name {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 0;
     font-weight: 700;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.folder-name:empty { display: none; }
 
 .tree { flex: 1; overflow: auto; padding: 0 6px 6px; }
 
@@ -56,6 +64,7 @@
     padding: 0 8px 0 calc(4px + var(--depth) * 14px);
     border-radius: 6px;
 }
+.tree-row[hidden] { display: none; }
 .tree-row:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
 .tree-row[aria-selected="true"] { background: color-mix(in srgb, currentColor 13%, transparent); }
 .tree-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }

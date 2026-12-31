@@ -201,14 +201,14 @@ describe('the file tree', () => {
     it('shows the Git status of rows, and of those loaded later', async () => {
         const [src, readme] = tree.treeRows;
         gitStatus = async () => [{ path: '/project/src/app.js', status: 'modified' }];
-        await tree.refreshStatus();
+        await tree.refresh();
         expect([src.status, readme.status]).toEqual(['modified', null]);
 
         await click(src);
         expect(src.children.map((row) => row.status)).toEqual([null, 'modified']);
 
         gitStatus = async () => [];
-        await tree.refreshStatus();
+        await tree.refresh();
         expect([src.status, src.children[1].status]).toEqual([null, null]);
     });
 
@@ -232,10 +232,11 @@ describe('the file tree', () => {
         await tree.openFolder({ path: '/project', name: 'project' });
         await settle();
         const [src] = tree.treeRows;
-        listDirectory = () => new Promise((resolve) => { finish.rows = resolve; });
+        listDirectory = (path) => (path === '/project/src'
+            ? new Promise((resolve) => { finish.rows = resolve; }) : directories[path]);
         gitStatus = () => new Promise((resolve) => { finish.status = resolve; });
         src.row().click();
-        tree.refreshStatus();
+        tree.refresh();
         answer();
         await settle();
         expect(src.children[0].status).toBe('modified');
@@ -244,9 +245,9 @@ describe('the file tree', () => {
     it('looks once more if asked while git is running', async () => {
         const finish = [];
         gitStatus = () => new Promise((resolve) => { finish.push(resolve); });
-        const refreshed = tree.refreshStatus();
-        tree.refreshStatus();
-        tree.refreshStatus();
+        const refreshed = tree.refresh();
+        tree.refresh();
+        tree.refresh();
         expect(finish.length).toBe(1);
 
         finish[0]([]);
@@ -261,7 +262,7 @@ describe('the file tree', () => {
     it('ignores the status of a folder that is no longer open', async () => {
         const finish = [];
         gitStatus = () => new Promise((resolve) => { finish.push(resolve); });
-        tree.refreshStatus();
+        tree.refresh();
         directories['/other'] = [file('/project/README.md')];
         await tree.openFolder({ path: '/other', name: 'other' });
 
@@ -274,12 +275,183 @@ describe('the file tree', () => {
 
     it('keeps working after git fails', async () => {
         gitStatus = async () => { throw new Error('index file corrupt'); };
-        await tree.refreshStatus();
+        await tree.refresh();
         expect(errors).toEqual([]);
 
         gitStatus = async () => [{ path: '/project/README.md', status: 'modified' }];
-        await tree.refreshStatus();
+        await tree.refresh();
         expect(tree.treeRows[1].status).toBe('modified');
+    });
+
+    describe('when files come and go', () => {
+        let listing;
+
+        beforeEach(async () => {
+            await click(tree.treeRows[0]);
+            listing = { ...directories };
+            listDirectory = async (path) => {
+                if (!listing[path]) {
+                    throw new Error('No such directory');
+                }
+
+                return listing[path];
+            };
+        });
+
+        it('adds new files in their place, in open directories too, and keeps the other rows', async () => {
+            const [src, readme] = tree.treeRows;
+            const app = src.children[1];
+            listing['/project'] = [directory('/project/src'), file('/project/a.txt'), file('/project/README.md')];
+            listing['/project/src'] = [...directories['/project/src'], file('/project/src/new.js')];
+            gitStatus = async () => [{ path: '/project/src/new.js', status: 'untracked' }];
+            await tree.refresh();
+
+            expect(paths(tree.treeRows)).toEqual(['/project/src', '/project/a.txt', '/project/README.md']);
+            expect(tree.treeRows[0]).toBe(src);
+            expect(tree.treeRows[2]).toBe(readme);
+            expect(paths(src.children)).toEqual(['/project/src/html', '/project/src/app.js', '/project/src/new.js']);
+            expect(src.children[1]).toBe(app);
+            expect(src.children[2].status).toBe('untracked');
+            expect(src.children[2].depth).toBe(1);
+        });
+
+        it('removes what is gone, and moves the tab stop from it', async () => {
+            await tree.select('/project/src/app.js');
+            listing['/project'] = [file('/project/README.md')];
+            delete listing['/project/src'];
+            await tree.refresh();
+            expect(paths(tree.treeRows)).toEqual(['/project/README.md']);
+            expect(tree.treeRows[0].tabStop).toBe(true);
+            expect(errors).toEqual([]);
+        });
+
+        it('replaces a directory that has become a file', async () => {
+            listing['/project'] = [file('/project/README.md'), file('/project/src')];
+            await tree.refresh();
+            expect(tree.treeRows.map((row) => !!row.children)).toEqual([false, false]);
+        });
+
+        it('adds the first file to an empty folder', async () => {
+            listing['/empty'] = [];
+            await tree.openFolder({ path: '/empty', name: 'empty' });
+            await settle();
+            listing['/empty'] = [file('/empty/a.txt')];
+            await tree.refresh();
+            expect(paths(tree.treeRows)).toEqual(['/empty/a.txt']);
+            expect(tree.treeRows[0].tabStop).toBe(true);
+        });
+
+        it('leaves a directory empty that is closed while it is read again', async () => {
+            const [src] = tree.treeRows;
+            let finish;
+            listDirectory = async (path) => (path === '/project/src'
+                ? new Promise((resolve) => { finish = resolve; }) : listing[path]);
+            const refreshed = tree.refresh();
+            await settle();
+            await click(src);
+            finish(directories['/project/src']);
+            await refreshed;
+            expect(src.children.length).toBe(0);
+        });
+
+        it('shows a new file when showing only what has changed', async () => {
+            tree.changesFilter.activate();
+            listing['/project'] = [...directories['/project'], file('/project/z.txt')];
+            gitStatus = async () => [{ path: '/project/z.txt', status: 'untracked' }];
+            await tree.refresh();
+            expect(paths(tree.treeRows.filter((row) => !row.hidden))).toEqual(['/project/z.txt']);
+        });
+    });
+
+    describe('showing only what has changed', () => {
+        const shown = (rows = tree.treeRows) => rows.filter((row) => !row.hidden)
+            .flatMap((row) => [row.path, ...shown(row.children ?? [])]);
+
+        const html = ['/project/src', '/project/src/html', '/project/src/html/index.html'];
+
+        const toggle = async () => {
+            tree.changesFilter.activate();
+            await settle();
+        };
+
+        beforeEach(async () => {
+            gitStatus = async () => [{ path: '/project/src/html/index.html', status: 'modified' }];
+            await tree.refresh();
+        });
+
+        it('hides the rest, and leaves directories closed until the user opens them', async () => {
+            await toggle();
+            expect(shown()).toEqual(['/project/src']);
+
+            await click(tree.treeRows[0]);
+            expect(shown()).toEqual(html.slice(0, 2));
+
+            await click(tree.treeRows[0].children[0]);
+            expect(shown()).toEqual(html);
+
+            await toggle();
+            expect(shown()).toEqual([...html, '/project/src/app.js', '/project/README.md']);
+        });
+
+        it('leaves out ignored files, but not untracked directories', async () => {
+            gitStatus = async () => [
+                { path: '/project/src', status: 'untracked' },
+                { path: '/project/README.md', status: 'ignored' },
+            ];
+            await tree.refresh();
+            await toggle();
+            expect(shown()).toEqual(['/project/src']);
+        });
+
+        it('follows Git, and leaves directories open or closed', async () => {
+            await toggle();
+
+            gitStatus = async () => [{ path: '/project/README.md', status: 'modified' }];
+            await tree.refresh();
+            expect(shown()).toEqual(['/project/README.md']);
+
+            gitStatus = async () => [{ path: '/project/src/app.js', status: 'modified' }];
+            await tree.refresh();
+            await settle();
+            expect(shown()).toEqual(['/project/src']);
+
+            await click(tree.treeRows[0]);
+            await tree.refresh();
+            expect(shown()).toEqual(['/project/src', '/project/src/app.js']);
+        });
+
+        it('shows files with unsaved changes, until git has looked at them once saved', async () => {
+            gitStatus = async () => [];
+            await tree.refresh();
+            await click(tree.treeRows[0]);
+            await toggle();
+            expect(shown()).toEqual([]);
+
+            tree.setModified('/project/src/app.js', true);
+            await settle();
+            expect(shown()).toEqual(['/project/src', '/project/src/app.js']);
+
+            tree.setModified('/project/src/app.js', false);
+            expect(shown()).toEqual(['/project/src', '/project/src/app.js']);
+            await settle();
+            expect(shown()).toEqual([]);
+        });
+
+        it('stays on for another folder', async () => {
+            await toggle();
+            await tree.openFolder({ path: '/project/src', name: 'src' });
+            await settle();
+            expect(shown()).toEqual(['/project/src/html']);
+        });
+
+        it('keeps the tab stop at a row that is shown', async () => {
+            await tree.select('/project/README.md');
+            await toggle();
+            expect(tree.treeRows.map((row) => row.tabStop)).toEqual([true, false]);
+
+            await tree.select('/project/README.md');
+            expect(tree.treeRows.map((row) => row.tabStop)).toEqual([true, false]);
+        });
     });
 
     describe('with the keyboard', () => {
@@ -340,6 +512,15 @@ describe('the file tree', () => {
 
             expect(visited).toEqual(['/project/src/html', '/project/src/app.js',
                 '/project/README.md', '/project/README.md', '/project/src/app.js']);
+        });
+
+        it('passes over rows that are hidden', async () => {
+            gitStatus = async () => [{ path: '/project/README.md', status: 'modified' }];
+            await tree.refresh();
+            tree.changesFilter.activate();
+            tree.treeRows[1].focus();
+            await press('ArrowUp');
+            expect(focused()).toBe('/project/README.md');
         });
 
         it('opens and closes a directory with Enter, but not while it is held', async () => {
