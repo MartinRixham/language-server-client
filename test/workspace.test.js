@@ -68,6 +68,7 @@ describe('the workspace', () => {
         api = {
             lastFolder: async () => project,
             chooseFolder: async () => other,
+            gitStatus: async () => [],
             listDirectory: async (path) => [file(`${path}/a.txt`), file(`${path}/b.txt`)],
             readFile: async (path) => ({ text: `text of ${path}`, etag: 'read' }),
             writeFile: async () => ({ etag: 'written' }),
@@ -320,6 +321,16 @@ describe('the workspace', () => {
 
             expect(row(a.path).modified).toBe(false);
             expect(header.shown).toEqual(['b.txt', false]);
+        });
+
+        it('looks again at what has changed in Git', async () => {
+            api.gitStatus = async () => [{ path: a.path, status: 'modified' }];
+            await type(a, 'changed');
+            expect(row(a.path).status).toBe(null);
+
+            await workspace.save();
+            await settle();
+            expect(row(a.path).status).toBe('modified');
         });
 
         it('writes nothing if there is no change, or no file', async () => {

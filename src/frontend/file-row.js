@@ -1,6 +1,8 @@
 import { Binding } from './lib/datum/Datum.js';
 import { loadIcon, loadTemplate } from './lib/files.js';
 
+import { showStatus } from './git-status.js';
+
 export class FileRow {
 
     path;
@@ -10,6 +12,9 @@ export class FileRow {
     selected = false;
 
     modified = false;
+
+    // In Git; null if it has not changed.
+    status = null;
 
     #name;
 
@@ -35,7 +40,6 @@ export class FileRow {
     row = new Binding({
         async init(element) {
             this.#element = element;
-            element.title = this.#name;
             element.style.setProperty('--depth', this.depth);
             element.setAttribute('aria-level', this.depth + 1);
 
@@ -50,6 +54,7 @@ export class FileRow {
         },
         update(element) {
             element.classList.toggle('modified', this.modified);
+            showStatus(element, this.#name, this.status);
             element.setAttribute('aria-selected', String(this.selected));
         },
         click() { this.#onActivate(); },

@@ -26,6 +26,11 @@
       ]
     },
     {
+      "name": "git",
+      "buildsystem": "simple",
+      "build-commands": ["install -Dm755 /usr/bin/git /app/bin/git"]
+    },
+    {
       "name": "lsc",
       "buildsystem": "meson",
       "builddir": true,

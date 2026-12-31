@@ -14,7 +14,6 @@ it('a file row shows its name as text, and an icon but no arrow', async () => {
     const element = new FakeElement();
     await new FileRow(entry, 0).row().init(element);
 
-    expect(element.title).toBe('a <b>.js');
     expect(element.querySelector('.name').textContent).toBe('a <b>.js');
     expect(element.querySelector('.name').innerHTML).toBe('');
     expect(element.querySelector('.icon').innerHTML).toBe('mimetypes/text-x-generic-symbolic.svg');
@@ -33,6 +32,22 @@ it('a file row is not marked as something to expand', () => {
     const element = new FakeElement();
     new FileRow(entry, 0).row().update(element);
     expect(element.attributes).toEqual({ 'aria-selected': 'false' });
+});
+
+it('a file row shows its Git status, and stops showing it', () => {
+    const row = new FileRow(entry, 0);
+    const element = new FakeElement();
+    const shown = () => {
+        row.row().update(element);
+
+        return [element.dataset.status, element.title];
+    };
+
+    expect(shown()).toEqual(['', 'a <b>.js']);
+    row.status = 'modified';
+    expect(shown()).toEqual(['modified', 'a <b>.js (modified)']);
+    row.status = null;
+    expect(shown()).toEqual(['', 'a <b>.js']);
 });
 
 it('a click activates the file row', () => {

@@ -4,6 +4,8 @@ import './directory-row.test.js';
 import './file-row.test.js';
 import './file-tree.test.js';
 import './files.test.js';
+import './git.test.js';
+import './git-status.test.js';
 import './grammar.test.js';
 import './highlight.test.js';
 import './indent.test.js';

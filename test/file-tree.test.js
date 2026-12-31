@@ -22,6 +22,7 @@ const click = async (row) => {
 describe('the file tree', () => {
     let originalApp;
     let listDirectory;
+    let gitStatus;
     let opened;
     let errors;
     let tree;
@@ -29,7 +30,10 @@ describe('the file tree', () => {
     beforeEach(async () => {
         originalApp = globalThis.app;
         listDirectory = async (path) => directories[path];
-        globalThis.app = { api: { call: (name, path) => listDirectory(path) } };
+        gitStatus = async () => [];
+        globalThis.app = {
+            api: { call: (name, path) => (name === 'gitStatus' ? gitStatus(path) : listDirectory(path)) },
+        };
 
         opened = [];
         errors = [];
@@ -145,5 +149,89 @@ describe('the file tree', () => {
 
         expect(src.children.map((row) => row.selected)).toEqual([false, true]);
         expect(src.children.map((row) => row.modified)).toEqual([false, true]);
+    });
+
+    it('shows the Git status of rows, and of those loaded later', async () => {
+        const [src, readme] = tree.treeRows;
+        gitStatus = async () => [{ path: '/project/src/app.js', status: 'modified' }];
+        await tree.refreshStatus();
+        expect([src.status, readme.status]).toEqual(['modified', null]);
+
+        await click(src);
+        expect(src.children.map((row) => row.status)).toEqual([null, 'modified']);
+
+        gitStatus = async () => [];
+        await tree.refreshStatus();
+        expect([src.status, src.children[1].status]).toEqual([null, null]);
+    });
+
+    it('shows the Git status if it arrives together with the rows', async () => {
+        const finish = {};
+        listDirectory = () => new Promise((resolve) => { finish.rows = resolve; });
+        gitStatus = () => new Promise((resolve) => { finish.status = resolve; });
+        const answer = () => {
+            finish.rows([file('/project/src/app.js')]);
+            finish.status([{ path: '/project/src/app.js', status: 'modified' }]);
+        };
+
+        const opened = tree.openFolder({ path: '/project/src', name: 'src' });
+        answer();
+        await opened;
+        await settle();
+        expect(tree.treeRows[0].status).toBe('modified');
+
+        listDirectory = async (path) => directories[path];
+        gitStatus = async () => [];
+        await tree.openFolder({ path: '/project', name: 'project' });
+        await settle();
+        const [src] = tree.treeRows;
+        listDirectory = () => new Promise((resolve) => { finish.rows = resolve; });
+        gitStatus = () => new Promise((resolve) => { finish.status = resolve; });
+        src.row().click();
+        tree.refreshStatus();
+        answer();
+        await settle();
+        expect(src.children[0].status).toBe('modified');
+    });
+
+    it('looks once more if asked while git is running', async () => {
+        const finish = [];
+        gitStatus = () => new Promise((resolve) => { finish.push(resolve); });
+        const refreshed = tree.refreshStatus();
+        tree.refreshStatus();
+        tree.refreshStatus();
+        expect(finish.length).toBe(1);
+
+        finish[0]([]);
+        await settle();
+        expect(finish.length).toBe(2);
+        finish[1]([{ path: '/project/README.md', status: 'added' }]);
+        await refreshed;
+        expect(finish.length).toBe(2);
+        expect(tree.treeRows[1].status).toBe('added');
+    });
+
+    it('ignores the status of a folder that is no longer open', async () => {
+        const finish = [];
+        gitStatus = () => new Promise((resolve) => { finish.push(resolve); });
+        tree.refreshStatus();
+        directories['/other'] = [file('/project/README.md')];
+        await tree.openFolder({ path: '/other', name: 'other' });
+
+        finish[0]([{ path: '/project/README.md', status: 'modified' }]);
+        await settle();
+        expect(tree.treeRows[0].status).toBe(null);
+        expect(finish.length).toBe(2);
+        finish[1]([]);
+    });
+
+    it('keeps working after git fails', async () => {
+        gitStatus = async () => { throw new Error('index file corrupt'); };
+        await tree.refreshStatus();
+        expect(errors).toEqual([]);
+
+        gitStatus = async () => [{ path: '/project/README.md', status: 'modified' }];
+        await tree.refreshStatus();
+        expect(tree.treeRows[1].status).toBe('modified');
     });
 });

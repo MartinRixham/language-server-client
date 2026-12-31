@@ -19,6 +19,14 @@ it('a directory row has a folder icon and an arrow', async () => {
     expect(element.querySelector('.arrow').innerHTML).toBe('ui/pan-end-symbolic.svg');
 });
 
+it('a directory row shows its Git status', () => {
+    const row = new DirectoryRow(entry, 0);
+    const element = new FakeElement();
+    row.status = 'untracked';
+    row.row().update(element);
+    expect([element.dataset.status, element.title]).toEqual(['untracked', 'src (untracked)']);
+});
+
 it('a directory row shows its state, and stops showing it', () => {
     const row = new DirectoryRow(entry, 0);
     const element = new FakeElement();

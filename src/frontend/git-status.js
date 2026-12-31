@@ -1,0 +1,62 @@
+// What a directory shows for the changes inside it, the most telling last.
+const PRECEDENCE = ['untracked', 'added', 'staged', 'modified', 'conflicted'];
+
+// Those that hold for everything inside a directory that has them.
+const INHERITED = new Set(['untracked', 'ignored']);
+
+function parentOf(path) {
+    return path.slice(0, path.lastIndexOf('/'));
+}
+
+// The Git status of every file and directory in a folder, from the entries that
+// the launcher's gitStatus gives.
+export class GitStatus {
+
+    #own = new Map();
+
+    // For directories, from what is inside them.
+    #inside = new Map();
+
+    constructor(entries = []) {
+        for (const { path, status } of entries) {
+            this.#own.set(path, status);
+
+            if (status !== 'ignored') {
+                this.#mark(parentOf(path), status === 'deleted' ? 'modified' : status);
+            }
+        }
+    }
+
+    // Marks a directory, and all those it is in.
+    #mark(directory, status) {
+        for (let path = directory; path; path = parentOf(path)) {
+            // Then so do those it is in.
+            if (PRECEDENCE.indexOf(this.#inside.get(path)) >= PRECEDENCE.indexOf(status)) break;
+
+            this.#inside.set(path, status);
+        }
+    }
+
+    // Null if nothing has changed.
+    of(path) {
+        return this.#own.get(path) ?? this.#inside.get(path) ?? this.#inherited(path);
+    }
+
+    #inherited(path) {
+        for (let parent = parentOf(path); parent; parent = parentOf(parent)) {
+            const status = this.#own.get(parent);
+
+            if (INHERITED.has(status)) {
+                return status;
+            }
+        }
+
+        return null;
+    }
+}
+
+// Colours a row of the tree by its status, which its tooltip also names.
+export function showStatus(element, name, status) {
+    element.dataset.status = status ?? '';
+    element.title = status ? `${name} (${status})` : name;
+}

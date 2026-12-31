@@ -60,6 +60,11 @@ export class Workspace {
         }
     }
 
+    // Shows what has changed in Git since it was last looked at.
+    refreshStatus() {
+        this.fileTree.refreshStatus();
+    }
+
     async chooseFolder() {
         try {
             const folder = await app.api.call('chooseFolder');
@@ -181,6 +186,7 @@ export class Workspace {
         try {
             if (await file.save(overwrite)) {
                 this.#unsaveable.delete(file);
+                this.refreshStatus();
                 return true;
             }
 

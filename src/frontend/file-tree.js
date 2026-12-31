@@ -3,6 +3,7 @@ import { loadTemplate } from './lib/files.js';
 
 import { DirectoryRow } from './directory-row.js';
 import { FileRow } from './file-row.js';
+import { GitStatus } from './git-status.js';
 
 export class FileTree {
 
@@ -18,6 +19,15 @@ export class FileTree {
 
     #modified = new Set();
 
+    #path = null;
+
+    #gitStatus = new GitStatus();
+
+    #refreshing = false;
+
+    // Whether something may have changed since the refresh under way began.
+    #stale = false;
+
     constructor(onOpen, onError) {
         this.#onOpen = onOpen;
         this.#onError = onError;
@@ -31,17 +41,20 @@ export class FileTree {
 
     async openFolder({ path, name }) {
         this.folder = name;
+        this.#path = path;
         this.#modified.clear();
+        this.#gitStatus = new GitStatus();
         this.treeRows.splice(0, this.treeRows.length);
 
-        const rows = await this.#load(path, 0);
-        // Unless yet another folder was opened meanwhile.
-        if (rows &&
-            this.folder === name &&
-            !this.treeRows.length) {
+        // The rows need not wait for it, as it can be slow.
+        this.refreshStatus();
 
-            this.treeRows.push(...rows);
-        }
+        await this.#load(path, 0, (rows) => {
+            // Unless yet another folder was opened meanwhile.
+            if (this.folder === name && !this.treeRows.length) {
+                this.treeRows.push(...rows);
+            }
+        });
     }
 
     select(path) {
@@ -67,28 +80,74 @@ export class FileTree {
         }
     }
 
-    async #load(path, depth) {
+    // Has git look again at what has changed. It runs once at a time, and once
+    // more if asked meanwhile.
+    async refreshStatus() {
+        this.#stale = true;
+
+        if (this.#refreshing || this.#path === null) return;
+
+        this.#refreshing = true;
+
+        while (this.#stale) {
+            this.#stale = false;
+            await this.#readStatus(this.#path);
+        }
+
+        this.#refreshing = false;
+    }
+
+    async #readStatus(path) {
+        let entries;
         try {
-            const entries = await app.api.call('listDirectory', path);
+            entries = await app.api.call('gitStatus', path);
+        }
+        catch (error) {
+            // The tree is still of use without it, and a toast at every
+            // refresh would not be.
+            console.warn(`git status: ${error?.message ?? error}`);
+            return;
+        }
 
-            return entries.map((entry) => {
-                const row = this.#createRow(entry, depth);
-                row.selected = row.path === this.#selected;
-                row.modified = this.#modified.has(row.path);
+        // Another folder was opened meanwhile.
+        if (path !== this.#path) return;
 
-                return row;
-            });
+        this.#gitStatus = new GitStatus(entries);
+
+        for (const row of this.#allRows()) {
+            row.status = this.#gitStatus.of(row.path);
+        }
+    }
+
+    // Gives a directory's rows to add(rows), and resolves to whether it could.
+    // They must be in the tree at once, or they would miss any change to what
+    // they show that came before they were.
+    async #load(path, depth, add) {
+        let entries;
+        try {
+            entries = await app.api.call('listDirectory', path);
         }
         catch (error) {
             this.#onError(error);
 
-            return null;
+            return false;
         }
+
+        add(entries.map((entry) => {
+            const row = this.#createRow(entry, depth);
+            row.selected = row.path === this.#selected;
+            row.modified = this.#modified.has(row.path);
+            row.status = this.#gitStatus.of(row.path);
+
+            return row;
+        }));
+
+        return true;
     }
 
     #createRow(entry, depth) {
         if (entry.directory) {
-            return new DirectoryRow(entry, depth, (path, childDepth) => this.#load(path, childDepth));
+            return new DirectoryRow(entry, depth, (...args) => this.#load(...args));
         }
 
         return new FileRow(entry, depth, () => this.#onOpen(entry.path, entry.name));

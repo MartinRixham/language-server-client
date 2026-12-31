@@ -1,6 +1,8 @@
 import { Binding } from './lib/datum/Datum.js';
 import { loadIcon, loadTemplate } from './lib/files.js';
 
+import { showStatus } from './git-status.js';
+
 // A directory in the file tree, with the rows for what is in it. `children` is
 // empty while it is closed.
 export class DirectoryRow {
@@ -19,11 +21,15 @@ export class DirectoryRow {
 
     modified = false;
 
+    // In Git; null if it has not changed.
+    status = null;
+
     #load;
 
     #element;
 
-    // load(path, depth) resolves to a directory's rows, or null if it fails.
+    // load(path, depth, add) calls add(rows) with a directory's rows, and
+    // resolves to whether it could.
     constructor({ name, path }, depth, load) {
         this.name = name;
         this.path = path;
@@ -42,7 +48,6 @@ export class DirectoryRow {
     row = new Binding({
         async init(element) {
             this.#element = element;
-            element.title = this.name;
             element.style.setProperty('--depth', this.depth);
             element.setAttribute('aria-level', this.depth + 1);
 
@@ -60,6 +65,7 @@ export class DirectoryRow {
         update(element) {
             element.classList.toggle('expanded', this.expanded);
             element.classList.toggle('modified', this.modified);
+            showStatus(element, this.name, this.status);
             element.setAttribute('aria-selected', String(this.selected));
             element.setAttribute('aria-expanded', String(this.expanded));
         },
@@ -77,15 +83,17 @@ export class DirectoryRow {
 
     async #expand() {
         this.expanded = true;
-        const rows = await this.#load(this.path, this.depth + 1);
 
-        // It may have been closed while it loaded, or closed and opened
-        // again, and so filled already.
-        if (!rows) {
+        const loaded = await this.#load(this.path, this.depth + 1, (rows) => {
+            // It may have been closed while it loaded, or closed and opened
+            // again, and so filled already.
+            if (this.expanded && !this.children.length) {
+                this.children.push(...rows);
+            }
+        });
+
+        if (!loaded) {
             this.expanded = false;
-        }
-        else if (this.expanded && !this.children.length) {
-            this.children.push(...rows);
         }
     }
 

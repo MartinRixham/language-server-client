@@ -14,4 +14,11 @@ app.actions.add('open-folder', ['<Control>o'], () => workspace.chooseFolder());
 app.actions.add('save', ['<Control>s'], () => workspace.save());
 app.actions.add('confirm-close', [], () => workspace.close());
 
+// The user may be back from running git, or changing files, elsewhere.
+app.win.onState((state) => {
+    if (state.focused) {
+        workspace.refreshStatus();
+    }
+});
+
 workspace.restore();

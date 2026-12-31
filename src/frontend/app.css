@@ -9,6 +9,11 @@
     --code-property:  light-dark(#7a4b1e, #cdab8f);
     --code-added:     var(--code-string);
     --code-removed:   light-dark(#c01c28, #ff7b7b);
+    --git-modified:   light-dark(#9a4a00, #ffbe6f);
+    --git-staged:      light-dark(#1b7f4b, #8ff0a4);
+    --git-untracked:  light-dark(#0f6e74, #7fdbda);
+    --git-conflicted: light-dark(#c01c28, #ff7b7b);
+    --git-ignored:    var(--fg-muted);
 }
 
 .workspace { display: flex; height: 100%; }
@@ -55,6 +60,11 @@
 .tree-row.expanded > .arrow { transform: rotate(90deg); }
 .tree-row > .icon { flex: none; display: flex; }
 .tree-row > .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-row[data-status="modified"] > .name { color: var(--git-modified); }
+.tree-row:is([data-status="added"], [data-status="staged"]) > .name { color: var(--git-staged); }
+.tree-row[data-status="untracked"] > .name { color: var(--git-untracked); }
+.tree-row[data-status="conflicted"] > .name { color: var(--git-conflicted); }
+.tree-row[data-status="ignored"] > .name { color: var(--git-ignored); }
 .tree-row.modified > .dot { flex: none; width: 8px; height: 8px; border-radius: 100%; background: var(--accent); }
 
 /* ---- Editor ------------------------------------------------------------- */
