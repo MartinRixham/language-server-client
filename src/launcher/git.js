@@ -59,7 +59,30 @@ async function runGit(git, folder, ...args) {
     return { ok: process.get_successful(), output: text(stdout), error: text(stderr).trim() };
 }
 
+// How many files' contents to keep, for when they are next asked for.
+const MAX_BLOBS = 10;
+
 export function gitApi() {
+    // By hash, which stands for the same contents always. Those used last are
+    // last.
+    const blobs = new Map();
+
+    // The contents that Git has under a hash, as runGit gives them.
+    async function readBlob(run, hash) {
+        const blob = blobs.get(hash) ?? await run('cat-file', 'blob', hash);
+
+        if (blob.ok) {
+            blobs.delete(hash);
+            blobs.set(hash, blob);
+
+            if (blobs.size > MAX_BLOBS) {
+                blobs.delete(blobs.keys().next().value);
+            }
+        }
+
+        return blob;
+    }
+
     return {
         // [{ path, status }] for what is not as it was last committed in a
         // folder, which need not be the top of its repository. The status is
@@ -68,15 +91,22 @@ export function gitApi() {
         // 'untracked' or 'ignored'. The last two can be of a directory, for all
         // inside it.
         // Empty if the folder is not in a repository, or there is no git.
-        async gitStatus(folder) {
+        // Given the `paths` of files in the folder, looks only at those, which
+        // is quicker, but finds nothing for one that is in a submodule.
+        async gitStatus(folder, paths = null) {
             const git = GLib.find_program_in_path('git');
             if (!git) return [];
 
-            const prefix = await runGit(git, folder, 'rev-parse', '--show-prefix');
-            if (!prefix.ok) return [];
+            const top = Gio.File.new_for_path(folder);
+            const names = paths?.map((path) => top.get_relative_path(Gio.File.new_for_path(path))) ?? ['.'];
 
-            const status = await runGit(git, folder, 'status', '--porcelain', '-z',
-                '--no-renames', '--untracked-files=normal', '--ignored', '--', '.');
+            const [prefix, status] = await Promise.all([
+                runGit(git, folder, 'rev-parse', '--show-prefix'),
+                runGit(git, folder, '--literal-pathspecs', 'status', '--porcelain', '-z',
+                    '--no-renames', '--untracked-files=normal', '--ignored', '--', ...names),
+            ]);
+
+            if (!prefix.ok) return [];
 
             if (!status.ok) {
                 throw new Error(status.error);
@@ -99,7 +129,10 @@ export function gitApi() {
             const run = (...args) => runGit(git, GLib.path_get_dirname(path), '--literal-pathspecs', ...args);
 
             // For each version, its mode, hash and stage, and then the name.
-            const staged = await run('ls-files', '--stage', '-z', '--', name);
+            const [staged, committed] = await Promise.all([
+                run('ls-files', '--stage', '-z', '--', name),
+                run('rev-parse', '--verify', '--quiet', `HEAD:./${name}`),
+            ]);
             if (!staged.ok) return null;
 
             const [mode, hash, stage] = staged.output.split(/[ \t]/);
@@ -113,14 +146,14 @@ export function gitApi() {
             // Git has the path of a link in place of the text it leads to.
             if (!mode.startsWith('100')) return null;
 
-            const committed = await run('cat-file', 'blob', `HEAD:./${name}`);
-            const head = committed.ok ? committed.output : null;
+            const blob = committed.ok ? await readBlob(run, committed.output.trim()) : null;
+            const head = blob?.ok ? blob.output : null;
 
             if (stage !== '0') {
                 return { head, index: head ?? '', conflicted: true };
             }
 
-            const index = await run('cat-file', 'blob', hash);
+            const index = await readBlob(run, hash);
 
             if (!index.ok) {
                 throw new Error(index.error);

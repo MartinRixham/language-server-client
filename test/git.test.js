@@ -91,6 +91,22 @@ describe('git status', () => {
         expect(await statuses(directory)).toEqual({ file: 'modified' });
     });
 
+    it('looks at only the files it is given', async () => {
+        for (const name of ['src/[a]', 'src/a', 'src/same']) write(name, '1');
+        git('init', '-q');
+        git('add', '.');
+        git('commit', '-qm', 'First');
+        write('src/[a]', '22');
+        write('src/a', '22');
+        write('src/new/file', '');
+
+        const given = async (...names) => (await gitStatus(at('src'), names.map(at)))
+            .map(({ path, status }) => [path.slice(directory.length + 1), status]);
+        expect(await given('src/[a]')).toEqual([['src/[a]', 'modified']]);
+        expect(await given('src/a', 'src/new/file')).toEqual([['src/a', 'modified'], ['src/new/file', 'untracked']]);
+        expect(await given('src/same')).toEqual([]);
+    });
+
     describe('versions', () => {
         beforeEach(() => {
             write('.gitignore', '*.o\n');
@@ -106,6 +122,16 @@ describe('git status', () => {
             write('src/[a] ñ', 'changed\n');
             expect(await gitVersions(at('src/[a] ñ')))
                 .toEqual({ head: 'committed\n', index: 'staged\n', conflicted: false });
+        });
+
+        it('keeps up with what is staged and committed since', async () => {
+            const name = 'src/[a] ñ';
+            await gitVersions(at(name));
+            write(name, 'second\n');
+            git('add', '.');
+            expect(await gitVersions(at(name))).toEqual({ head: 'committed\n', index: 'second\n', conflicted: false });
+            git('commit', '-qm', 'Second');
+            expect(await gitVersions(at(name))).toEqual({ head: 'second\n', index: 'second\n', conflicted: false });
         });
 
         it('gives null for what is not there', async () => {

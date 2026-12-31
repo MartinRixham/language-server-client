@@ -71,6 +71,21 @@ export class Workspace {
         this.#current?.refreshStatus();
     }
 
+    // Shows what has changed now that a file is saved. If it was overwritten, it
+    // may have been gone from the disk, and so from the tree.
+    #refreshSaved(file, overwritten) {
+        if (overwritten) {
+            this.fileTree.refresh();
+        }
+        else {
+            this.fileTree.refreshFile(file.path);
+        }
+
+        if (file === this.#current) {
+            file.refreshStatus();
+        }
+    }
+
     async chooseFolder() {
         try {
             const folder = await app.api.call('chooseFolder');
@@ -222,7 +237,7 @@ export class Workspace {
         try {
             if (await file.save(overwrite)) {
                 this.#unsaveable.delete(file);
-                this.refresh();
+                this.#refreshSaved(file, overwrite);
                 return true;
             }
 

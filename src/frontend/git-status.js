@@ -35,6 +35,22 @@ export class GitStatus {
         }
     }
 
+    // The same, but with the entries that gitStatus gave for some paths alone in
+    // place of what there was for those.
+    with(paths, entries) {
+        const own = new Map(this.#own);
+
+        for (const path of paths) {
+            own.delete(path);
+        }
+
+        for (const { path, status } of entries) {
+            own.set(path, status);
+        }
+
+        return new GitStatus([...own].map(([path, status]) => ({ path, status })));
+    }
+
     // Marks a directory, and all those it is in.
     #mark(directory, status) {
         for (let path = directory; path; path = parentOf(path)) {

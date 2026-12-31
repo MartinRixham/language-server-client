@@ -34,7 +34,7 @@ describe('the file tree', () => {
         listDirectory = async (path) => directories[path];
         gitStatus = async () => [];
         globalThis.app = {
-            api: { call: (name, path) => (name === 'gitStatus' ? gitStatus(path) : listDirectory(path)) },
+            api: { call: (name, path, files) => (name === 'gitStatus' ? gitStatus(path, files) : listDirectory(path)) },
         };
 
         opened = [];
@@ -45,6 +45,67 @@ describe('the file tree', () => {
 
     afterEach(() => {
         globalThis.app = originalApp;
+    });
+
+    describe('when a file is saved', () => {
+        const README = '/project/README.md';
+        let asked;
+        let listed;
+
+        // Has git give these entries for the whole folder, and for files alone.
+        const give = (all, some) => {
+            gitStatus = async (_, files) => {
+                asked.push(files);
+
+                return files ? some : all;
+            };
+        };
+
+        const statuses = () => tree.treeRows.map((row) => row.status);
+
+        beforeEach(async () => {
+            asked = [];
+            listed = 0;
+            give([{ path: '/project/src/app.js', status: 'modified' }], [{ path: README, status: 'modified' }]);
+            await tree.refresh();
+            asked = [];
+            listDirectory = async (path) => {
+                listed++;
+
+                return directories[path];
+            };
+        });
+
+        it('looks at that file alone, and keeps the status of others', async () => {
+            await tree.refreshFile(README);
+            expect(asked).toEqual([[README]]);
+            expect(listed).toBe(0);
+            expect(statuses()).toEqual(['modified', 'modified']);
+        });
+
+        it('looks at everything if git says nothing of the file, as in a submodule', async () => {
+            give([], []);
+            await tree.refreshFile(README);
+            expect(asked).toEqual([[README], undefined]);
+            expect(statuses()).toEqual([null, null]);
+        });
+
+        it('looks at everything if the file has no row, or is one of git\'s own', async () => {
+            await tree.refreshFile('/project/new');
+            expect(asked).toEqual([undefined]);
+            await tree.refreshFile('/project/.gitignore');
+            expect(asked).toEqual([undefined, undefined]);
+        });
+
+        it('looks at everything if git fails', async () => {
+            gitStatus = async (_, files) => {
+                if (files) throw new Error('beyond a symbolic link');
+
+                return [{ path: README, status: 'staged' }];
+            };
+            await tree.refreshFile(README);
+            expect(statuses()).toEqual([null, 'staged']);
+        });
     });
 
     it('has the folder\'s rows at the top, with directories closed', () => {

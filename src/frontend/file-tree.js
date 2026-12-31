@@ -8,6 +8,9 @@ import { DirectoryRow } from './directory-row.js';
 import { FileRow } from './file-row.js';
 import { canRevert, GitStatus } from './git-status.js';
 
+// Git's own files, such as .gitignore, can change the status of others.
+const GITS_OWN = /\/\.git[^/]*$/;
+
 export class FileTree {
 
     folder = '';
@@ -42,6 +45,9 @@ export class FileTree {
 
     // Whether something may have changed since the refresh under way began.
     #stale = false;
+
+    // The files that have been saved since then.
+    #staleFiles = new Set();
 
     constructor(onOpen, onError, onRevert) {
         this.#onOpen = onOpen;
@@ -125,6 +131,7 @@ export class FileTree {
         this.#filled = false;
         this.#modified.clear();
         this.#gitStatus = new GitStatus();
+        this.#staleFiles.clear();
         this.treeRows.splice(0, this.treeRows.length);
 
         // The rows need not wait for it, as it can be slow.
@@ -207,7 +214,7 @@ export class FileTree {
         else {
             // If it was saved, git has yet to say that it has changed, and the
             // row should not vanish until then.
-            this.refresh();
+            this.refreshFile(path);
         }
     }
 
@@ -247,16 +254,35 @@ export class FileTree {
     // Looks again at which files there are, and has git look at what has
     // changed. It runs once at a time, and once
     // more if asked meanwhile.
-    async refresh() {
+    refresh() {
         this.#stale = true;
 
+        return this.#catchUp();
+    }
+
+    // Has git look again at only a file that was saved, which is quicker.
+    refreshFile(path) {
+        this.#staleFiles.add(path);
+
+        return this.#catchUp();
+    }
+
+    async #catchUp() {
         if (this.#refreshing || this.#path === null) return;
 
         this.#refreshing = true;
 
-        while (this.#stale) {
-            this.#stale = false;
-            await Promise.all([this.#readStatus(this.#path), this.#reread(this.#path)]);
+        while (this.#stale || this.#staleFiles.size) {
+            const files = [...this.#staleFiles];
+            this.#staleFiles.clear();
+
+            if (this.#stale) {
+                this.#stale = false;
+                await Promise.all([this.#readStatus(this.#path), this.#reread(this.#path)]);
+            }
+            else if (!await this.#readFileStatus(this.#path, files)) {
+                this.#stale = true;
+            }
         }
 
         this.#refreshing = false;
@@ -312,6 +338,34 @@ export class FileTree {
         });
     }
 
+    // Resolves to whether that was enough, or everything has to be looked at.
+    async #readFileStatus(folder, files) {
+        const rows = new Set([...this.#allRows()].map((row) => row.path));
+
+        // One without a row may be new.
+        if (files.some((file) => GITS_OWN.test(file) || !rows.has(file))) return false;
+
+        let entries;
+        try {
+            entries = await app.api.call('gitStatus', folder, files);
+        }
+        catch {
+            return false;
+        }
+
+        // Another folder was opened meanwhile.
+        if (folder !== this.#path) return true;
+
+        // One that git says nothing of may be as it was committed, or be in a
+        // submodule, which then has a status of its own.
+        const found = (file) => entries.some(({ path }) => file === path || file.startsWith(`${path}/`));
+        if (!files.every(found)) return false;
+
+        this.#showStatus(this.#gitStatus.with(files, entries));
+
+        return true;
+    }
+
     async #readStatus(path) {
         let entries;
         try {
@@ -327,7 +381,11 @@ export class FileTree {
         // Another folder was opened meanwhile.
         if (path !== this.#path) return;
 
-        this.#gitStatus = new GitStatus(entries);
+        this.#showStatus(new GitStatus(entries));
+    }
+
+    #showStatus(gitStatus) {
+        this.#gitStatus = gitStatus;
 
         for (const row of this.#allRows()) {
             row.status = this.#gitStatus.of(row.path);

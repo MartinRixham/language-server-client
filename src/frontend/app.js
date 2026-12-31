@@ -24,10 +24,15 @@ app.actions.add('redo', ['<Control><Shift>z', '<Control>y'], () => workspace.red
 app.actions.add('confirm-close', [], () => workspace.close());
 
 // The user may be back from running git, or changing files, elsewhere.
+let focused = false;
+
 app.win.onState((state) => {
-    if (state.focused) {
+    // It may be some other change, such as to its size.
+    if (state.focused && !focused) {
         workspace.refresh();
     }
+
+    focused = state.focused;
 });
 
 workspace.restore();
