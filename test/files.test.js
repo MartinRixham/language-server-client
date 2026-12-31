@@ -34,6 +34,9 @@ it('saves twice running, but not over a change made elsewhere', async () => {
     const first = await files.writeFile(at('shared'), 'two', etag);
     const second = await files.writeFile(at('shared'), 'three', first.etag);
 
+    // The etag is the modification time, and two writes within one tick of the
+    // kernel's clock can share that.
+    GLib.usleep(20000);
     GLib.file_set_contents(at('shared'), 'theirs');
     expect(await files.writeFile(at('shared'), 'mine', second.etag)).toEqual({ conflict: true });
     expect((await files.readFile(at('shared'))).text).toBe('theirs');
