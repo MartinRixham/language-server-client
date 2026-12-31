@@ -2,7 +2,7 @@ import { Text } from './lib/datum/Datum.js';
 import { HeaderBar } from './lib/header-bar.js';
 import { Button } from './lib/button.js';
 
-const APP_NAME = 'Code Editor';
+const APP_NAME = 'Language Server Client';
 
 export class AppHeader extends HeaderBar {
 

@@ -1,0 +1,3 @@
+[submodule "prakriti"]
+	path = prakriti
+	url = https://github.com/martinrixham/prakriti.git

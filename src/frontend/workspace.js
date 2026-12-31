@@ -43,13 +43,19 @@ export class Workspace {
     // Opens the folder used last time.
     async restore() {
         const folder = await app.api.call('lastFolder');
-        if (folder) await this.#openFolder(folder);
+
+        if (folder) {
+            await this.#openFolder(folder);
+        }
     }
 
     async chooseFolder() {
         try {
             const folder = await app.api.call('chooseFolder');
-            if (folder && await this.#settleChanges()) await this.#openFolder(folder);
+
+            if (folder && await this.#settleChanges()) {
+                await this.#openFolder(folder);
+            }
         }
         catch (e) {
             this.#report(e);
@@ -98,7 +104,10 @@ export class Workspace {
     }
 
     #show(file) {
-        if (this.#current) this.#current.shown = false;
+        if (this.#current) {
+            this.#current.shown = false;
+        }
+
         this.#current = file;
         if (file) {
             file.shown = true;
@@ -110,7 +119,11 @@ export class Workspace {
 
     #fileChanged(file) {
         this.fileTree.setModified(file.path, file.modified);
-        if (file === this.#current) this.#header.show(file.name, file.modified);
+
+        if (file === this.#current) {
+            this.#header.show(file.name, file.modified);
+        }
+
         this.#filesChanged();
     }
 
@@ -124,7 +137,9 @@ export class Workspace {
     }
 
     async save() {
-        if (this.#current?.modified) await this.#saveFile(this.#current);
+        if (this.#current?.modified) {
+            await this.#saveFile(this.#current);
+        }
     }
 
     // Whether the file was saved.
@@ -145,10 +160,15 @@ export class Workspace {
     // saved, or the user chose to lose them.
     async #settleChanges() {
         const files = this.#modifiedFiles();
-        if (!files.length) return true;
 
-        // One question at a time.
-        if (this.#asking) return false;
+        if (!files.length) {
+            return true;
+        }
+
+        if (this.#asking) {
+            return false;
+        }
+
         this.#asking = true;
 
         try {
@@ -157,7 +177,11 @@ export class Workspace {
             if (answer !== 'save') return false;
 
             let saved = true;
-            for (const file of files) saved = await this.#saveFile(file) && saved;
+
+            for (const file of files) {
+                saved = await this.#saveFile(file) && saved;
+            }
+
             return saved;
         }
         finally {

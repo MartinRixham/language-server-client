@@ -1,7 +1,6 @@
 import { Binding } from './lib/datum/Datum.js';
 import { loadIcon, loadTemplate } from './lib/files.js';
 
-// A file or directory in the FileTree.
 export class TreeRow {
 
     name;
@@ -48,6 +47,7 @@ export class TreeRow {
                 loadIcon(this.directory ? 'places/folder-symbolic.svg' : 'mimetypes/text-x-generic-symbolic.svg'),
                 this.directory ? loadIcon('ui/pan-end-symbolic.svg') : '',
             ]);
+
             element.innerHTML = template;
             element.querySelector('.arrow').innerHTML = arrow;
             element.querySelector('.icon').innerHTML = icon;
@@ -59,7 +59,10 @@ export class TreeRow {
             element.classList.toggle('expanded', expanded);
             element.classList.toggle('modified', modified);
             element.setAttribute('aria-selected', String(selected));
-            if (this.directory) element.setAttribute('aria-expanded', String(expanded));
+
+            if (this.directory) {
+                element.setAttribute('aria-expanded', String(expanded));
+            }
         },
         click() { this.#onActivate(); },
     });

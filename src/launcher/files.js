@@ -75,8 +75,13 @@ export function fileApi() {
                 Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, null);
 
             // Reading a pipe or a device might never end.
-            if (info.get_file_type() !== Gio.FileType.REGULAR) throw new Error('Not a regular file');
-            if (info.get_size() > MAX_SIZE) throw new Error('The file is too large');
+            if (info.get_file_type() !== Gio.FileType.REGULAR) {
+                throw new Error('Not a regular file');
+            }
+
+            if (info.get_size() > MAX_SIZE) {
+                throw new Error('The file is too large');
+            }
 
             const [bytes, etag] = await file.load_contents_async(null);
             return { text: decode(bytes), etag };
@@ -93,7 +98,10 @@ export function fileApi() {
                 return { etag: [result].flat().at(-1) };
             }
             catch (e) {
-                if (e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.WRONG_ETAG)) return { conflict: true };
+                if (e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.WRONG_ETAG)) {
+                    return { conflict: true };
+                }
+
                 throw e;
             }
         },

@@ -2,8 +2,9 @@
 
 import System from 'system';
 
-// Prakriti, installed beside this program's directory in <prefix>/share.
-import { run } from '../prakriti/launcher/application.js';
+// A link to Prakriti's launcher: in the submodule here, and in
+// <prefix>/share/prakriti once installed.
+import { run } from './prakriti/application.js';
 
 import { closeApi } from './launcher/close.js';
 import { fileApi } from './launcher/files.js';

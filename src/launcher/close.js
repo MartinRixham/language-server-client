@@ -19,7 +19,10 @@ export function closeApi() {
             if (win && !watched.has(win)) {
                 watched.add(win);
                 win.connect('close-request', () => {
-                    if (modified) win.lookup_action('confirm-close').activate(null);
+                    if (modified) {
+                        win.lookup_action('confirm-close').activate(null);
+                    }
+
                     return modified;
                 });
             }

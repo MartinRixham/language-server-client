@@ -41,7 +41,11 @@ export function folderApi(id) {
             }
 
             const chosen = describe(folder);
-            if (!chosen.path) throw new Error('The folder is not on this computer');
+
+            if (!chosen.path) {
+                throw new Error('The folder is not on this computer');
+            }
+
             save(chosen.path);
             return chosen;
         },

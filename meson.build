@@ -13,7 +13,13 @@ appdir = datadir / meson.project_name()
 # installed with the same prefix.
 install_data('src/main.js', install_dir: appdir)
 install_subdir('src/launcher', install_dir: appdir)
-install_subdir('src/frontend', install_dir: appdir)
+# In the source this links to the submodule, to run it without installing.
+install_symlink('prakriti',
+  install_dir: appdir,
+  pointing_to: '../prakriti/launcher',
+)
+# Its lib is a link to the submodule, for the tests; the installed one is below.
+install_subdir('src/frontend', install_dir: appdir, exclude_files: ['lib'])
 install_symlink('lib',
   install_dir: appdir / 'frontend',
   pointing_to: '../../prakriti/frontend/lib',
@@ -28,4 +34,19 @@ install_data(wrapper, install_dir: get_option('bindir'), install_mode: 'rwxr-xr-
 
 install_data('data' / app_id + '.desktop', install_dir: get_option('datadir') / 'applications')
 
-test('unit', gjs, args: ['-m', files('test/run.js')], protocol: 'tap')
+# The Jasmine runner that GJS is tested with, from gjs-tests or the GNOME SDK. It
+# exits with 0 even when a test fails, so the result has to come from its TAP.
+minijasmine = find_program('minijasmine',
+  dirs: import('fs').parent(gjs.full_path()) / '../libexec/installed-tests/gjs',
+  required: false,
+)
+if minijasmine.found()
+  test('unit', minijasmine,
+    args: [files('test/run.js'), '-m'],
+    # Otherwise it logs every step of GJS's own start to stderr.
+    env: { 'GJS_DEBUG_OUTPUT': '/dev/null' },
+    protocol: 'tap',
+  )
+else
+  warning('minijasmine not found, so there are no tests: install gjs-tests')
+endif
