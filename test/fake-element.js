@@ -8,6 +8,8 @@ export class FakeElement {
 
     focused = false;
 
+    scrolledTo = 0;
+
     attributes = {};
 
     properties = {};
@@ -62,6 +64,10 @@ export class FakeElement {
 
     setRangeText(text, start, end) {
         this.value = this.value.slice(0, start) + text + this.value.slice(end);
+    }
+
+    scrollIntoView() {
+        this.scrolledTo++;
     }
 
     blur() {

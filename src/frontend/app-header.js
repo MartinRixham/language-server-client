@@ -8,19 +8,34 @@ export class AppHeader extends HeaderBar {
 
     heading = APP_NAME;
 
+    #back;
+
+    #forward;
+
     #save;
 
-    constructor(onOpenFolder, onSave) {
+    constructor(onOpenFolder, onBack, onForward, onSave) {
+        const back = new Button('Back (Alt+Left)', 'actions/go-previous-symbolic.svg', onBack);
+        const forward = new Button('Forward (Alt+Right)', 'actions/go-next-symbolic.svg', onForward);
         const save = new Button('Save (Ctrl+S)', 'actions/document-save-symbolic.svg', onSave);
 
         super(
             APP_NAME,
-            [new Button('Open Folder (Ctrl+O)', 'status/folder-open-symbolic.svg', onOpenFolder)],
+            [new Button('Open Folder (Ctrl+O)', 'status/folder-open-symbolic.svg', onOpenFolder), back, forward],
             [save]
         );
 
+        this.#back = back;
+        this.#forward = forward;
         this.#save = save;
+        this.showTrail(false, false);
         save.sensitive = false;
+    }
+
+    // Shows whether there are files to go back and forward to.
+    showTrail(canGoBack, canGoForward) {
+        this.#back.sensitive = canGoBack;
+        this.#forward.sensitive = canGoForward;
     }
 
     // In place of HeaderBar's, whose text is fixed.

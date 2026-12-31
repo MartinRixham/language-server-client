@@ -22,6 +22,9 @@ export class FileRow {
 
     #element;
 
+    // Whether to scroll to the row once it is on the page.
+    #wantsReveal = false;
+
     constructor({ name, path }, depth, onActivate) {
         this.#name = name;
         this.path = path;
@@ -35,6 +38,12 @@ export class FileRow {
 
     focus() {
         this.#element?.focus();
+    }
+
+    // Scrolls the tree, if need be, to show the row.
+    reveal() {
+        this.#wantsReveal = !this.#element;
+        this.#element?.scrollIntoView({ block: 'nearest' });
     }
 
     row = new Binding({
@@ -51,6 +60,11 @@ export class FileRow {
             element.innerHTML = template;
             element.querySelector('.icon').innerHTML = icon;
             element.querySelector('.name').textContent = this.#name;
+
+            // By now the rows loaded with it have their height.
+            if (this.#wantsReveal) {
+                this.reveal();
+            }
         },
         update(element) {
             element.classList.toggle('modified', this.modified);

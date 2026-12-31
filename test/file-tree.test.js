@@ -141,10 +141,55 @@ describe('the file tree', () => {
         expect(app.modified).toBe(false);
     });
 
-    it('marks files whose directory is opened later', async () => {
+    it('opens the directories that the selected file is in', async () => {
         const [src] = tree.treeRows;
-        tree.select('/project/src/app.js');
+        await tree.select('/project/src/html/index.html');
+
+        expect([src.expanded, src.children[0].expanded]).toEqual([true, true]);
+        expect(src.children[0].children[0].selected).toBe(true);
+
+        await click(src);
+        await tree.select('/project/src/app.js');
+        expect(src.children.map((row) => row.selected)).toEqual([false, true]);
+        expect(src.children[0].expanded).toBe(false);
+    });
+
+    it('waits for a directory that is already loading to show the selected file', async () => {
+        const [src] = tree.treeRows;
+        const finish = [];
+        listDirectory = () => new Promise((resolve) => { finish.push(resolve); });
+        await click(src);
+        const selected = tree.select('/project/src/html/index.html');
+        await settle();
+        expect(finish.length).toBe(1);
+
+        listDirectory = async (path) => directories[path];
+        finish[0](directories['/project/src']);
+        await selected;
+        expect(src.children[0].children[0].selected).toBe(true);
+    });
+
+    it('opens no more directories once another file is selected', async () => {
+        const [src, readme] = tree.treeRows;
+        const selected = tree.select('/project/src/html/index.html');
+        await tree.select(readme.path);
+        await selected;
+
+        expect(src.children[0].expanded).toBe(false);
+        expect(readme.selected).toBe(true);
+    });
+
+    it('opens nothing for a file that is not in the folder', async () => {
+        await tree.select('/project/src2/app.js');
+        await tree.select(null);
+        expect(tree.treeRows[0].expanded).toBe(false);
+    });
+
+    it('marks files whose directory is opened again', async () => {
+        const [src] = tree.treeRows;
+        await tree.select('/project/src/app.js');
         tree.setModified('/project/src/app.js', true);
+        await click(src);
         await click(src);
 
         expect(src.children.map((row) => row.selected)).toEqual([false, true]);

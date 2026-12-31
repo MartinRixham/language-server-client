@@ -4,6 +4,7 @@ import { ToastOverlay } from './lib/toast-overlay.js';
 
 import { FileTree } from './file-tree.js';
 import { OpenFile } from './open-file.js';
+import { Trail } from './trail.js';
 
 // How long the user must stop typing for before changes save themselves.
 const AUTO_SAVE_DELAY = 1000;
@@ -28,6 +29,8 @@ export class Workspace {
 
     // The file chosen last, which may still be loading.
     #wanted = null;
+
+    #trail = new Trail();
 
     #settling = false;
 
@@ -83,6 +86,7 @@ export class Workspace {
         clearTimeout(this.#autoSaveTimer);
         this.#autoSaves = !!folder.repository;
         this.#unsaveable.clear();
+        this.#trail.clear();
         this.#show(null);
         this.openFiles.splice(0, this.openFiles.length);
         this.#filesChanged();
@@ -115,6 +119,25 @@ export class Workspace {
             }
         }
 
+        this.#trail.visit(file);
+        this.#show(file);
+        file.focus();
+    }
+
+    // Shows the file viewed before this one.
+    back() {
+        this.#revisit(this.#trail.back());
+    }
+
+    forward() {
+        this.#revisit(this.#trail.forward());
+    }
+
+    #revisit(file) {
+        if (!file) return;
+
+        // Rather than any file that is still loading.
+        this.#wanted = file.path;
         this.#show(file);
         file.focus();
     }
@@ -135,6 +158,7 @@ export class Workspace {
         }
         this.fileTree.select(file?.path ?? null);
         this.#header.show(file?.name, !!file?.modified);
+        this.#header.showTrail(this.#trail.canGoBack, this.#trail.canGoForward);
     }
 
     #fileChanged(file) {

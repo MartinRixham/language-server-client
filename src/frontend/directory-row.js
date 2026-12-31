@@ -26,6 +26,9 @@ export class DirectoryRow {
 
     #load;
 
+    // Settles once the directory has been read since it was last opened.
+    #filled = Promise.resolve();
+
     #element;
 
     // load(path, depth, add) calls add(rows) with a directory's rows, and
@@ -77,13 +80,21 @@ export class DirectoryRow {
             this.#collapse();
         }
         else {
-            this.#expand();
+            this.expand();
         }
     }
 
-    async #expand() {
-        this.expanded = true;
+    // Opens the directory, if it is closed, and resolves once it has its rows.
+    expand() {
+        if (!this.expanded) {
+            this.expanded = true;
+            this.#filled = this.#fill();
+        }
 
+        return this.#filled;
+    }
+
+    async #fill() {
         const loaded = await this.#load(this.path, this.depth + 1, (rows) => {
             // It may have been closed while it loaded, or closed and opened
             // again, and so filled already.

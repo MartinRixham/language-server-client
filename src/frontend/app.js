@@ -5,12 +5,19 @@ import { Window } from './lib/window.js';
 import { AppHeader } from './app-header.js';
 import { Workspace } from './workspace.js';
 
-const header = new AppHeader(() => workspace.chooseFolder(), () => workspace.save());
+const header = new AppHeader(
+    () => workspace.chooseFolder(),
+    () => workspace.back(),
+    () => workspace.forward(),
+    () => workspace.save()
+);
 const workspace = new Workspace(header);
 
 new BindingRoot(new Application(new Window(header, workspace)));
 
 app.actions.add('open-folder', ['<Control>o'], () => workspace.chooseFolder());
+app.actions.add('back', ['<Alt>Left'], () => workspace.back());
+app.actions.add('forward', ['<Alt>Right'], () => workspace.forward());
 app.actions.add('save', ['<Control>s'], () => workspace.save());
 app.actions.add('undo', ['<Control>z'], () => workspace.undo());
 app.actions.add('redo', ['<Control><Shift>z', '<Control>y'], () => workspace.redo());

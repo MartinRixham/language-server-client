@@ -68,3 +68,14 @@ it('a file row focuses its element, once it has one', async () => {
     row.focus();
     expect(element.focused).toBe(true);
 });
+
+it('a file row scrolls to its element, or does once it has one', async () => {
+    const row = new FileRow(entry, 0);
+    const element = new FakeElement();
+    row.reveal();
+    await row.row().init(element);
+    expect(element.scrolledTo).toBe(1);
+
+    row.reveal();
+    expect(element.scrolledTo).toBe(2);
+});

@@ -87,7 +87,10 @@ describe('the workspace', () => {
             win: { close: () => closed++ },
         };
 
-        header = { show: (name, modified) => { header.shown = [name, modified]; } };
+        header = {
+            show: (name, modified) => { header.shown = [name, modified]; },
+            showTrail: (...trail) => { header.trail = trail; },
+        };
         workspace = new Workspace(header);
     });
 
@@ -577,6 +580,62 @@ describe('the workspace', () => {
             expect(callsOf('askToSave')).toEqual([[['a.txt']]]);
             expect(callsOf('writeFile').length).toBe(1);
             expect(closed).toBe(1);
+        });
+    });
+
+    describe('going back and forward', () => {
+        beforeEach(async () => {
+            await workspace.restore();
+            await open('/project/a.txt');
+            await open('/project/b.txt');
+        });
+
+        it('shows the file viewed before, and then the one after', () => {
+            expect(header.trail).toEqual([true, false]);
+
+            workspace.back();
+            expect(shownFiles()).toEqual(['/project/a.txt']);
+            expect(header.shown).toEqual(['a.txt', false]);
+            expect(header.trail).toEqual([false, true]);
+            expect(row('/project/a.txt').selected).toBe(true);
+
+            workspace.forward();
+            expect(shownFiles()).toEqual(['/project/b.txt']);
+            expect(header.trail).toEqual([true, false]);
+        });
+
+        it('stays at the file shown if there is none to go to', () => {
+            workspace.forward();
+            expect(shownFiles()).toEqual(['/project/b.txt']);
+            workspace.back();
+            workspace.back();
+            expect(shownFiles()).toEqual(['/project/a.txt']);
+        });
+
+        it('leaves out a file that cannot be read', async () => {
+            api.readFile = async () => { throw new Error('Not a text file'); };
+            await open('/project/c.txt');
+            workspace.back();
+            expect(shownFiles()).toEqual(['/project/a.txt']);
+        });
+
+        it('drops a file that is still loading', async () => {
+            const slow = hold();
+            api.readFile = () => slow.promise;
+            const opening = open('/project/c.txt');
+            workspace.back();
+            slow.resolve({ text: 'late', etag: 'read' });
+            await opening;
+
+            expect(shownFiles()).toEqual(['/project/a.txt']);
+            expect(header.trail).toEqual([false, true]);
+        });
+
+        it('forgets the files of the folder before', async () => {
+            await workspace.chooseFolder();
+            expect(header.trail).toEqual([false, false]);
+            workspace.back();
+            expect(shownFiles()).toEqual([]);
         });
     });
 

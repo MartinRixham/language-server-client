@@ -57,11 +57,40 @@ export class FileTree {
         });
     }
 
-    select(path) {
+    // Selects the file's row, and shows it, opening the directories it is in.
+    // Null selects none.
+    async select(path) {
         this.#selected = path;
 
         for (const row of this.#allRows()) {
             row.selected = row.path === path;
+        }
+
+        if (path !== null) {
+            await this.#reveal(path);
+        }
+    }
+
+    async #reveal(path) {
+        let rows = this.treeRows;
+
+        for (;;) {
+            const row = [...rows].find((found) => found.path === path
+                || (found.children && path.startsWith(`${found.path}/`)));
+
+            if (!row) return;
+
+            if (row.path === path) {
+                row.reveal();
+                return;
+            }
+
+            await row.expand();
+
+            // Another file was selected meanwhile.
+            if (this.#selected !== path) return;
+
+            rows = row.children;
         }
     }
 
