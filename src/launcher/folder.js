@@ -4,10 +4,14 @@ import Gtk from 'gi://Gtk?version=4.0';
 
 Gio._promisify(Gtk.FileDialog.prototype, 'select_folder');
 
+import { isRepository } from './files.js';
+
 const GROUP = 'folder';
 
 function describe(file) {
-    return { path: file.get_path(), name: file.get_basename() };
+    const path = file.get_path();
+
+    return { path, name: file.get_basename(), repository: !!path && isRepository(path) };
 }
 
 // Choosing the folder to work in, which is kept between runs beside
@@ -28,7 +32,7 @@ export function folderApi(id) {
     }
 
     return {
-        // { path, name }, or null if the user chose none.
+        // { path, name, repository }, or null if the user chose none.
         async chooseFolder() {
             const dialog = new Gtk.FileDialog({ title: 'Open Folder' });
             let folder;

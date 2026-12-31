@@ -5,9 +5,13 @@ import { ToastOverlay } from './lib/toast-overlay.js';
 import { FileTree } from './file-tree.js';
 import { OpenFile } from './open-file.js';
 
+// How long the user must stop typing for before changes save themselves.
+const AUTO_SAVE_DELAY = 1000;
+
 // The page below the header bar: the file tree, and the file being edited.
 // Files stay open, with their unsaved changes and undo history, when
-// another is chosen.
+// another is chosen. In a Git repository, which can bring back what was there
+// before, changes save themselves.
 export class Workspace {
 
     toasts = new ToastOverlay();
@@ -25,7 +29,14 @@ export class Workspace {
     // The file chosen last, which may still be loading.
     #wanted = null;
 
-    #asking = false;
+    #settling = false;
+
+    #autoSaves = false;
+
+    #autoSaveTimer = null;
+
+    // The files that could not save themselves, which the user has been told.
+    #unsaveable = new Set();
 
     constructor(header) {
         this.#header = header;
@@ -64,6 +75,9 @@ export class Workspace {
 
     async #openFolder(folder) {
         this.#wanted = null;
+        clearTimeout(this.#autoSaveTimer);
+        this.#autoSaves = !!folder.repository;
+        this.#unsaveable.clear();
         this.#show(null);
         this.openFiles.splice(0, this.openFiles.length);
         this.#filesChanged();
@@ -90,7 +104,8 @@ export class Workspace {
 
             file = this.#find(path);
             if (!file) {
-                file = new OpenFile(path, name, contents, (changed) => this.#fileChanged(changed));
+                file = new OpenFile(path, name, contents,
+                    (changed) => this.#fileChanged(changed), () => this.#fileEdited());
                 this.openFiles.push(file);
             }
         }
@@ -127,6 +142,25 @@ export class Workspace {
         this.#filesChanged();
     }
 
+    #fileEdited() {
+        if (this.#autoSaves) {
+            clearTimeout(this.#autoSaveTimer);
+            this.#autoSaveTimer = setTimeout(() => this.#autoSave(), AUTO_SAVE_DELAY);
+        }
+    }
+
+    async #autoSave() {
+        clearTimeout(this.#autoSaveTimer);
+
+        for (const file of this.#modifiedFiles()) {
+            // Every pause in typing tries again, but only the first failure
+            // is worth a toast.
+            if (!await this.#saveFile(file, false, this.#unsaveable.has(file))) {
+                this.#unsaveable.add(file);
+            }
+        }
+    }
+
     // Has the launcher keep the window open if there are changes to lose.
     #filesChanged() {
         app.api.call('setModified', this.#modifiedFiles().length > 0);
@@ -142,16 +176,23 @@ export class Workspace {
         }
     }
 
-    // Whether the file was saved.
-    async #saveFile(file, overwrite = false) {
+    // Whether the file was saved. If not, says why unless `quiet`.
+    async #saveFile(file, overwrite = false, quiet = false) {
         try {
-            if (await file.save(overwrite)) return true;
+            if (await file.save(overwrite)) {
+                this.#unsaveable.delete(file);
+                return true;
+            }
 
-            this.toasts.addToast(`${file.name} has changed on disk`, 'Overwrite',
-                () => this.#saveFile(file, true), 0);
+            if (!quiet) {
+                this.toasts.addToast(`${file.name} has changed on disk`, 'Overwrite',
+                    () => this.#saveFile(file, true), 0);
+            }
         }
         catch (e) {
-            this.#report(e, file.name);
+            if (!quiet) {
+                this.#report(e, file.name);
+            }
         }
         return false;
     }
@@ -159,19 +200,29 @@ export class Workspace {
     // Whether there are no changes left that the user wants: they were
     // saved, or the user chose to lose them.
     async #settleChanges() {
-        const files = this.#modifiedFiles();
-
-        if (!files.length) {
+        if (!this.#modifiedFiles().length) {
             return true;
         }
 
-        if (this.#asking) {
+        if (this.#settling) {
             return false;
         }
 
-        this.#asking = true;
+        this.#settling = true;
 
         try {
+            if (this.#autoSaves) {
+                await this.#autoSave();
+            }
+
+            // Asks even so about any that could not save themselves, or there
+            // would be no way to discard them.
+            const files = this.#modifiedFiles();
+
+            if (!files.length) {
+                return true;
+            }
+
             const answer = await app.api.call('askToSave', files.map((file) => file.name));
             if (answer === 'discard') return true;
             if (answer !== 'save') return false;
@@ -185,7 +236,7 @@ export class Workspace {
             return saved;
         }
         finally {
-            this.#asking = false;
+            this.#settling = false;
         }
     }
 

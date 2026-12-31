@@ -37,6 +37,8 @@ export class OpenFile {
 
     #onModified;
 
+    #onEdited;
+
     #saving = Promise.resolve();
 
     #source = null;
@@ -44,8 +46,8 @@ export class OpenFile {
     #wantsFocus = false;
 
     // `contents` are as readFile gives them. onModified(file) is called when
-    // `modified` changes.
-    constructor(path, name, { text, etag }, onModified) {
+    // `modified` changes, and onEdited() whenever the user changes the text.
+    constructor(path, name, { text, etag }, onModified, onEdited) {
         this.path = path;
         this.name = name;
         this.#lineEnd = text.includes('\r\n') ? '\r\n' : '\n';
@@ -55,6 +57,7 @@ export class OpenFile {
         const language = languageOf(name);
         this.#highlight = (source) => highlight(source, language);
         this.#onModified = onModified;
+        this.#onEdited = onEdited;
     }
 
     async onBind(element) {
@@ -113,6 +116,7 @@ export class OpenFile {
                 this.#text = element.value;
                 this.#render();
                 this.#updateModified();
+                this.#onEdited();
             },
             scroll(_, element) {
                 const page = element.closest('.page');

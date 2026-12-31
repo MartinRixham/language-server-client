@@ -8,3 +8,4 @@ import './grammar.test.js';
 import './highlight.test.js';
 import './indent.test.js';
 import './languages.test.js';
+import './workspace.test.js';

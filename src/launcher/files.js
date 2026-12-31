@@ -39,6 +39,12 @@ function decode(bytes) {
     return text;
 }
 
+// Whether the folder is the top of a Git working tree. In a submodule or a
+// linked worktree, .git is a file.
+export function isRepository(path) {
+    return Gio.File.new_for_path(path).get_child('.git').query_exists(null);
+}
+
 // What the page can do with files, through app.api.call().
 export function fileApi() {
     return {

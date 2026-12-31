@@ -2,6 +2,10 @@ export class FakeElement {
 
     textContent = '';
 
+    value = '';
+
+    dataset = {};
+
     focused = false;
 
     attributes = {};
@@ -46,6 +50,8 @@ export class FakeElement {
     querySelector(selector) {
         return this.#children.get(selector) ?? null;
     }
+
+    setSelectionRange() { }
 
     focus() {
         this.focused = true;

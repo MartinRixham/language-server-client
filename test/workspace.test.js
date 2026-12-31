@@ -1,0 +1,539 @@
+import './fake-frontend.js';
+import { FakeElement } from './fake-element.js';
+import { Workspace } from '../src/frontend/workspace.js';
+
+const project = { path: '/project', name: 'project' };
+const other = { path: '/other', name: 'other' };
+
+const file = (path) => ({ name: path.split('/').pop(), path, directory: false });
+
+// Lets everything that is not waiting for a held call finish.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// A promise, and what settles it.
+const hold = () => {
+    const held = {};
+    held.promise = new Promise((resolve, reject) => Object.assign(held, { resolve, reject }));
+
+    return held;
+};
+
+describe('the workspace', () => {
+    let originalApp;
+    let api;
+    let calls;
+    let closed;
+    let header;
+    let workspace;
+
+    // The arguments of each call of the launcher's function.
+    const callsOf = (name) => calls.filter(([called]) => called === name).map(([, ...args]) => args);
+
+    const row = (path) => [...workspace.fileTree.treeRows].find((found) => found.path === path);
+
+    const openFile = (path) => [...workspace.openFiles].find((found) => found.path === path);
+
+    const shownFiles = () => [...workspace.openFiles].filter((found) => found.shown).map((found) => found.path);
+
+    const toasts = () => [...workspace.toasts.shown].map((toast) => toast.title);
+
+    const open = async (path) => {
+        await workspace.open(path, file(path).name);
+
+        return openFile(path);
+    };
+
+    // Binds the file to a page, as Datum would, and returns its textarea.
+    const bind = async (opened) => {
+        const page = new FakeElement();
+        await opened.onBind(page);
+        const source = page.querySelector('.source');
+        source.closest = () => page;
+        opened.source().init(source);
+
+        return source;
+    };
+
+    const type = async (opened, text) => {
+        const source = await bind(opened);
+        source.value = text;
+        opened.source().events.input(null, source);
+    };
+
+    beforeEach(() => {
+        originalApp = globalThis.app;
+        calls = [];
+        closed = 0;
+
+        api = {
+            lastFolder: async () => project,
+            chooseFolder: async () => other,
+            listDirectory: async (path) => [file(`${path}/a.txt`), file(`${path}/b.txt`)],
+            readFile: async (path) => ({ text: `text of ${path}`, etag: 'read' }),
+            writeFile: async () => ({ etag: 'written' }),
+            askToSave: async () => 'cancel',
+            setModified: async () => { },
+        };
+
+        globalThis.app = {
+            api: {
+                call: async (name, ...args) => {
+                    calls.push([name, ...args]);
+
+                    return api[name](...args);
+                },
+            },
+            win: { close: () => closed++ },
+        };
+
+        header = { show: (name, modified) => { header.shown = [name, modified]; } };
+        workspace = new Workspace(header);
+    });
+
+    afterEach(() => {
+        // Their timers would outlive the test.
+        workspace.toasts.dismissAll();
+        globalThis.app = originalApp;
+    });
+
+    describe('opening a folder', () => {
+        it('asks for a folder until there is one, then for a file', async () => {
+            expect(workspace.message().text()).toBe('Open a folder to start editing');
+            expect(workspace.message().visible()).toBe(true);
+
+            await workspace.restore();
+            expect(workspace.message().text()).toBe('Choose a file to edit');
+
+            await open('/project/a.txt');
+            expect(workspace.message().visible()).toBe(false);
+        });
+
+        it('restores the last folder', async () => {
+            await workspace.restore();
+            expect(workspace.fileTree.folder).toBe('project');
+            expect(row('/project/a.txt')).toBeDefined();
+        });
+
+        it('restores nothing if there was no last folder', async () => {
+            api.lastFolder = async () => null;
+            await workspace.restore();
+            expect(workspace.fileTree.folder).toBe('');
+            expect(callsOf('listDirectory')).toEqual([]);
+        });
+
+        it('closes the files of the folder before', async () => {
+            await workspace.restore();
+            await open('/project/a.txt');
+            await workspace.chooseFolder();
+
+            expect(workspace.fileTree.folder).toBe('other');
+            expect(workspace.openFiles.length).toBe(0);
+            expect(workspace.hint).toBe('Choose a file to edit');
+            expect(header.shown).toEqual([undefined, false]);
+        });
+
+        it('changes nothing if no folder is chosen', async () => {
+            await workspace.restore();
+            await open('/project/a.txt');
+            api.chooseFolder = async () => null;
+            await workspace.chooseFolder();
+
+            expect(workspace.fileTree.folder).toBe('project');
+            expect(shownFiles()).toEqual(['/project/a.txt']);
+        });
+
+        it('reports a failure to choose a folder', async () => {
+            api.chooseFolder = async () => { throw new Error('No portal'); };
+            await workspace.chooseFolder();
+            expect(toasts()).toEqual(['No portal']);
+        });
+
+        it('reports a folder that cannot be read', async () => {
+            api.listDirectory = async () => { throw new Error('Permission denied'); };
+            await workspace.restore();
+            expect(toasts()).toEqual(['Permission denied']);
+        });
+
+        it('keeps the folder if the user cancels over unsaved changes', async () => {
+            await workspace.restore();
+            await type(await open('/project/a.txt'), 'changed');
+            await workspace.chooseFolder();
+
+            expect(callsOf('askToSave')).toEqual([[['a.txt']]]);
+            expect(workspace.fileTree.folder).toBe('project');
+            expect(openFile('/project/a.txt').modified).toBe(true);
+        });
+
+        it('loses unsaved changes if the user discards them', async () => {
+            await workspace.restore();
+            await type(await open('/project/a.txt'), 'changed');
+            api.askToSave = async () => 'discard';
+            await workspace.chooseFolder();
+
+            expect(workspace.fileTree.folder).toBe('other');
+            expect(callsOf('writeFile')).toEqual([]);
+            expect(callsOf('setModified').at(-1)).toEqual([false]);
+        });
+    });
+
+    describe('opening a file', () => {
+        beforeEach(() => workspace.restore());
+
+        it('shows it, and selects it in the tree', async () => {
+            await open('/project/a.txt');
+            expect(shownFiles()).toEqual(['/project/a.txt']);
+            expect(header.shown).toEqual(['a.txt', false]);
+            expect(row('/project/a.txt').selected).toBe(true);
+        });
+
+        it('opens a file clicked in the tree', async () => {
+            row('/project/b.txt').row().click();
+            await settle();
+            expect(shownFiles()).toEqual(['/project/b.txt']);
+        });
+
+        it('focuses it once it has an element', async () => {
+            const source = await bind(await open('/project/a.txt'));
+            expect(source.focused).toBe(true);
+        });
+
+        it('keeps the others open, with their changes, and reads each once', async () => {
+            const a = await open('/project/a.txt');
+            await type(a, 'changed');
+            await open('/project/b.txt');
+            expect(shownFiles()).toEqual(['/project/b.txt']);
+            expect(header.shown).toEqual(['b.txt', false]);
+
+            expect(await open('/project/a.txt')).toBe(a);
+            expect(shownFiles()).toEqual(['/project/a.txt']);
+            expect(header.shown).toEqual(['a.txt', true]);
+            expect(workspace.openFiles.length).toBe(2);
+            expect(callsOf('readFile')).toEqual([['/project/a.txt'], ['/project/b.txt']]);
+        });
+
+        it('reports one that cannot be read, and leaves the current one', async () => {
+            await open('/project/a.txt');
+            api.readFile = async () => { throw new Error('Not a text file'); };
+            await open('/project/b.txt');
+
+            expect(toasts()).toEqual(['b.txt: Not a text file']);
+            expect(shownFiles()).toEqual(['/project/a.txt']);
+            expect(workspace.openFiles.length).toBe(1);
+        });
+
+        it('shows the file chosen last, though another loads after it', async () => {
+            const slow = hold();
+            const { readFile } = api;
+            api.readFile = (path) => (path === '/project/a.txt' ? slow.promise : readFile(path));
+
+            const opening = open('/project/a.txt');
+            await open('/project/b.txt');
+            slow.resolve({ text: 'late', etag: 'read' });
+            await opening;
+
+            expect(shownFiles()).toEqual(['/project/b.txt']);
+            expect(openFile('/project/a.txt')).toBeUndefined();
+        });
+
+        it('drops a file that is loading when another folder is opened', async () => {
+            const slow = hold();
+            api.readFile = () => slow.promise;
+
+            const opening = open('/project/a.txt');
+            await workspace.chooseFolder();
+            slow.resolve({ text: 'late', etag: 'read' });
+            await opening;
+
+            expect(workspace.openFiles.length).toBe(0);
+        });
+
+        it('opens a file once if it is chosen again while it loads', async () => {
+            const reads = [];
+            api.readFile = () => {
+                reads.push(hold());
+
+                return reads.at(-1).promise;
+            };
+
+            const opening = [open('/project/a.txt'), open('/project/a.txt')];
+            expect(reads.length).toBe(2);
+            reads.forEach((read) => read.resolve({ text: 'text', etag: 'read' }));
+            await Promise.all(opening);
+
+            expect(workspace.openFiles.length).toBe(1);
+            expect(shownFiles()).toEqual(['/project/a.txt']);
+        });
+    });
+
+    describe('changing and saving', () => {
+        let a;
+
+        beforeEach(async () => {
+            await workspace.restore();
+            a = await open('/project/a.txt');
+        });
+
+        it('marks a changed file in the header, the tree and the launcher', async () => {
+            await type(a, 'changed');
+            expect(header.shown).toEqual(['a.txt', true]);
+            expect(row(a.path).modified).toBe(true);
+            expect(callsOf('setModified').at(-1)).toEqual([true]);
+        });
+
+        it('unmarks it when the change is undone', async () => {
+            await type(a, 'changed');
+            await type(a, 'text of /project/a.txt');
+            expect(header.shown).toEqual(['a.txt', false]);
+            expect(row(a.path).modified).toBe(false);
+            expect(callsOf('setModified').at(-1)).toEqual([false]);
+        });
+
+        it('saves the current file', async () => {
+            await type(a, 'changed');
+            await workspace.save();
+            expect(callsOf('writeFile')).toEqual([[a.path, 'changed', 'read']]);
+            expect(header.shown).toEqual(['a.txt', false]);
+            expect(row(a.path).modified).toBe(false);
+            expect(callsOf('setModified').at(-1)).toEqual([false]);
+        });
+
+        it('leaves the other files\' changes unsaved', async () => {
+            await type(a, 'changed');
+            const b = await open('/project/b.txt');
+            await type(b, 'changed too');
+            await workspace.save();
+
+            expect(callsOf('writeFile').map(([path]) => path)).toEqual([b.path]);
+            expect(a.modified).toBe(true);
+            expect(callsOf('setModified').at(-1)).toEqual([true]);
+        });
+
+        it('leaves the header alone when a file that is not shown is saved', async () => {
+            await type(a, 'changed');
+            const written = hold();
+            api.writeFile = () => written.promise;
+
+            const saving = workspace.save();
+            await open('/project/b.txt');
+            written.resolve({ etag: 'written' });
+            await saving;
+
+            expect(row(a.path).modified).toBe(false);
+            expect(header.shown).toEqual(['b.txt', false]);
+        });
+
+        it('writes nothing if there is no change, or no file', async () => {
+            await workspace.save();
+            await new Workspace(header).save();
+            expect(callsOf('writeFile')).toEqual([]);
+        });
+
+        it('reports a failure to save, and keeps the change', async () => {
+            await type(a, 'changed');
+            api.writeFile = async () => { throw new Error('Disk full'); };
+            await workspace.save();
+            expect(toasts()).toEqual(['a.txt: Disk full']);
+            expect(a.modified).toBe(true);
+        });
+
+        it('overwrites a file that has changed on disk only if told to', async () => {
+            await type(a, 'changed');
+            api.writeFile = async (path, text, etag) => (etag === null ? { etag: 'written' } : { conflict: true });
+            await workspace.save();
+
+            const [toast] = workspace.toasts.shown;
+            expect([toast.title, toast.buttonLabel]).toEqual(['a.txt has changed on disk', 'Overwrite']);
+            expect(toast.timeout).toBe(0);
+            expect(a.modified).toBe(true);
+
+            toast.activate();
+            await settle();
+            expect(callsOf('writeFile').at(-1)).toEqual([a.path, 'changed', null]);
+            expect(a.modified).toBe(false);
+            expect(toasts()).toEqual([]);
+        });
+    });
+
+    describe('in a Git repository', () => {
+        let a;
+
+        // Lets the calls that a timer began finish, without a timer.
+        const flush = async () => {
+            for (let i = 0; i < 50; i++) await null;
+        };
+
+        const pause = async (ms = 1000) => {
+            jasmine.clock().tick(ms);
+            await flush();
+        };
+
+        beforeEach(async () => {
+            api.lastFolder = async () => ({ ...project, repository: true });
+            await workspace.restore();
+            a = await open('/project/a.txt');
+            await bind(a);
+            jasmine.clock().install();
+        });
+
+        afterEach(() => jasmine.clock().uninstall());
+
+        it('saves changes once the user stops typing', async () => {
+            await type(a, 'chang');
+            await pause(900);
+            await type(a, 'changed');
+            await pause(900);
+            expect(callsOf('writeFile')).toEqual([]);
+
+            await pause(100);
+            expect(callsOf('writeFile')).toEqual([[a.path, 'changed', 'read']]);
+            expect(header.shown).toEqual(['a.txt', false]);
+            expect(row(a.path).modified).toBe(false);
+        });
+
+        it('saves a file though another is shown', async () => {
+            await type(a, 'changed');
+            await open('/project/b.txt');
+            await pause();
+            expect(callsOf('writeFile')).toEqual([[a.path, 'changed', 'read']]);
+        });
+
+        it('leaves changes alone in a folder that is not one', async () => {
+            await workspace.chooseFolder();
+            await type(await open('/other/a.txt'), 'changed');
+            await pause();
+            expect(callsOf('writeFile')).toEqual([]);
+        });
+
+        it('does not overwrite a file that has changed on disk, and says so once', async () => {
+            api.writeFile = async () => ({ conflict: true });
+            await type(a, 'changed');
+            await pause();
+            await type(a, 'changed again');
+            await pause();
+
+            expect(callsOf('writeFile').map(([, , etag]) => etag)).toEqual(['read', 'read']);
+            expect(toasts()).toEqual(['a.txt has changed on disk']);
+            expect(a.modified).toBe(true);
+        });
+
+        it('tries again after a failure, and reports a later one', async () => {
+            const { writeFile } = api;
+            const fail = async () => { throw new Error('Disk full'); };
+            for (const [text, write] of [['1', fail], ['2', fail], ['3', writeFile], ['4', fail]]) {
+                api.writeFile = write;
+                await type(a, text);
+                await pause();
+                expect(a.modified).toBe(write === fail);
+            }
+
+            // One toast shows at a time.
+            for (const expected of [['a.txt: Disk full'], ['a.txt: Disk full'], []]) {
+                expect(toasts()).toEqual(expected);
+                workspace.toasts.shown[0]?.dismiss();
+            }
+        });
+
+        it('saves without asking before the window closes or the folder changes', async () => {
+            await type(a, 'changed');
+            await workspace.close();
+            expect(closed).toBe(1);
+
+            await type(a, 'changed again');
+            await workspace.chooseFolder();
+            expect(workspace.fileTree.folder).toBe('other');
+
+            expect(callsOf('writeFile').map(([, text]) => text)).toEqual(['changed', 'changed again']);
+            expect(callsOf('askToSave')).toEqual([]);
+        });
+
+        it('asks about a file that cannot be saved, and does not save it once discarded', async () => {
+            api.writeFile = async () => { throw new Error('Disk full'); };
+            api.askToSave = async () => 'discard';
+            await type(a, 'changed');
+            await workspace.close();
+            await pause();
+
+            expect(callsOf('askToSave')).toEqual([[['a.txt']]]);
+            expect(callsOf('writeFile').length).toBe(1);
+            expect(closed).toBe(1);
+        });
+    });
+
+    describe('closing', () => {
+        let a;
+        let b;
+
+        beforeEach(async () => {
+            await workspace.restore();
+            a = await open('/project/a.txt');
+            b = await open('/project/b.txt');
+        });
+
+        it('closes the window without asking if nothing has changed', async () => {
+            await workspace.close();
+            expect(callsOf('askToSave')).toEqual([]);
+            expect(closed).toBe(1);
+        });
+
+        it('stays open if the user cancels', async () => {
+            await type(a, 'changed');
+            await workspace.close();
+            expect(callsOf('askToSave')).toEqual([[['a.txt']]]);
+            expect(callsOf('writeFile')).toEqual([]);
+            expect(closed).toBe(0);
+        });
+
+        it('closes without saving if the user discards the changes', async () => {
+            await type(a, 'changed');
+            api.askToSave = async () => 'discard';
+            await workspace.close();
+
+            expect(callsOf('writeFile')).toEqual([]);
+            // Or the launcher would keep the window open.
+            expect(callsOf('setModified').at(-1)).toEqual([false]);
+            expect(closed).toBe(1);
+        });
+
+        it('saves every changed file before it closes', async () => {
+            await type(a, 'changed');
+            await type(b, 'changed too');
+            api.askToSave = async () => 'save';
+            await workspace.close();
+
+            expect(callsOf('askToSave')).toEqual([[['a.txt', 'b.txt']]]);
+            expect(callsOf('writeFile').map(([path, text]) => [path, text]))
+                .toEqual([[a.path, 'changed'], [b.path, 'changed too']]);
+            expect(closed).toBe(1);
+        });
+
+        it('stays open if a file cannot be saved, but saves the rest', async () => {
+            await type(a, 'changed');
+            await type(b, 'changed too');
+            api.askToSave = async () => 'save';
+            api.writeFile = async (path) => (path === a.path ? { conflict: true } : { etag: 'written' });
+            await workspace.close();
+
+            expect([a.modified, b.modified]).toEqual([true, false]);
+            expect(toasts()).toEqual(['a.txt has changed on disk']);
+            expect(closed).toBe(0);
+        });
+
+        it('asks once at a time, and again after an answer', async () => {
+            await type(a, 'changed');
+            const answer = hold();
+            api.askToSave = () => answer.promise;
+
+            const closing = workspace.close();
+            await workspace.close();
+            expect(callsOf('askToSave').length).toBe(1);
+            answer.resolve('cancel');
+            await closing;
+            expect(closed).toBe(0);
+
+            api.askToSave = async () => 'discard';
+            await workspace.close();
+            expect(callsOf('askToSave').length).toBe(2);
+            expect(closed).toBe(1);
+        });
+    });
+});

@@ -1,7 +1,7 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
-import { fileApi } from '../src/launcher/files.js';
+import { fileApi, isRepository } from '../src/launcher/files.js';
 import { removeTree } from './remove-tree.js';
 
 const directory = GLib.dir_make_tmp('lsc-test-XXXXXX');
@@ -51,4 +51,11 @@ it('refuses binary files and directories', async () => {
     await expectAsync(files.readFile(at('latin1'))).toBeRejectedWithError(/Not a text file/);
     await expectAsync(files.readFile(at('nul'))).toBeRejectedWithError(/Not a text file/);
     await expectAsync(files.readFile(at('src'))).toBeRejectedWithError(/Not a regular file/);
+});
+
+it('knows a repository by its .git, be it a directory or a file', () => {
+    for (const name of ['clone/.git', 'worktree', 'plain']) GLib.mkdir_with_parents(at(name), 0o700);
+    GLib.file_set_contents(at('worktree/.git'), 'gitdir: elsewhere');
+
+    expect(['clone', 'worktree', 'plain'].map((name) => isRepository(at(name)))).toEqual([true, true, false]);
 });
