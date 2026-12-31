@@ -39,6 +39,12 @@ jobs:
   flatpak:
     name: Flatpak
     runs-on: ubuntu-latest
+    env:
+      # git fetch otherwise leaves maintenance running in the background, and
+      # its lock file can vanish while flatpak-builder copies the repository.
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: maintenance.auto
+      GIT_CONFIG_VALUE_0: "false"
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
       options: --privileged
