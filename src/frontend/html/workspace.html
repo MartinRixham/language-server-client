@@ -1,5 +1,8 @@
 <div class="workspace">
   <nav class="sidebar" aria-label="Files" data-bind="fileTree"></nav>
+  <div class="sidebar-edge" data-bind="sidebarEdge">
+    <div class="handle" role="separator" aria-orientation="vertical" aria-label="Side Bar Width" tabindex="0" data-bind="handle"></div>
+  </div>
   <div class="editor">
     <div class="pages" data-bind="openFiles"><div class="page" data-bind="page"></div></div>
     <p class="message" data-bind="message"></p>

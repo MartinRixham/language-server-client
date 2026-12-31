@@ -11,5 +11,7 @@ import './highlight.test.js';
 import './history.test.js';
 import './indent.test.js';
 import './languages.test.js';
+import './sidebar.test.js';
+import './sidebar-edge.test.js';
 import './trail.test.js';
 import './workspace.test.js';

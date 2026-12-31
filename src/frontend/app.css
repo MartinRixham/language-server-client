@@ -29,7 +29,8 @@
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    width: clamp(160px, 25%, 280px);
+    /* The limits are those in sidebar-edge.js. */
+    width: clamp(160px, var(--sidebar-width, min(25%, 280px)), max(160px, 100% - 200px));
     background: var(--sidebar-bg);
     user-select: none;
     -webkit-user-select: none;
@@ -79,6 +80,20 @@
 .tree-row[data-status="conflicted"] > .name { color: var(--git-conflicted); }
 .tree-row[data-status="ignored"] > .name { color: var(--git-ignored); }
 .tree-row.modified > .dot { flex: none; width: 8px; height: 8px; border-radius: 100%; background: var(--accent); }
+
+/* Takes no room itself. Its handle is mostly over the editor's margin, clear of
+ * the tree's scroll bar. */
+.sidebar-edge { flex: none; position: relative; z-index: 1; width: 0; }
+.sidebar-edge > .handle {
+    position: absolute;
+    inset: 0 auto 0 -2px;
+    width: 8px;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.sidebar-edge > .handle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
 /* ---- Editor ------------------------------------------------------------- */
 

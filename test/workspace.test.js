@@ -67,6 +67,7 @@ describe('the workspace', () => {
 
         api = {
             lastFolder: async () => project,
+            sidebarWidth: async () => null,
             chooseFolder: async () => other,
             gitStatus: async () => [],
             listDirectory: async (path) => [file(`${path}/a.txt`), file(`${path}/b.txt`)],

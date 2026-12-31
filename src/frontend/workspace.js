@@ -4,6 +4,7 @@ import { ToastOverlay } from './lib/toast-overlay.js';
 
 import { FileTree } from './file-tree.js';
 import { OpenFile } from './open-file.js';
+import { SidebarEdge } from './sidebar-edge.js';
 import { Trail } from './trail.js';
 
 // How long the user must stop typing for before changes save themselves.
@@ -18,6 +19,8 @@ export class Workspace {
     toasts = new ToastOverlay();
 
     fileTree = new FileTree((path, name) => this.open(path, name), (error) => this.#report(error));
+
+    sidebarEdge = new SidebarEdge();
 
     openFiles = [];
 
@@ -54,8 +57,10 @@ export class Workspace {
         visible() { return !!this.hint; },
     });
 
-    // Opens the folder used last time.
+    // Opens the folder used last time, with the side bar as wide as it was.
     async restore() {
+        this.sidebarEdge.restore();
+
         const folder = await app.api.call('lastFolder');
 
         if (folder) {
