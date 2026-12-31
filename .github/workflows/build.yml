@@ -1,0 +1,55 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Install dependencies
+        # gjs-tests has the Jasmine that runs the tests, and checkout needs git
+        # to fetch the submodule.
+        run: >-
+          dnf install -y --setopt=install_weak_deps=False
+          git gjs gjs-tests meson ninja-build gtk4 libadwaita webkitgtk6.0
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Configure
+        # Without minijasmine meson only warns, and there are no tests to fail.
+        run: meson setup build --fatal-meson-warnings
+      - name: Test
+        run: meson test -C build --print-errorlogs
+      - name: Install
+        run: meson install -C build --destdir "$RUNNER_TEMP/install"
+
+  flatpak:
+    name: Flatpak
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    steps:
+      # The manifest fetches Prakriti itself, so this needs no submodule.
+      - uses: actions/checkout@v7
+      - name: Copy the preinstalled runtimes into the container layer
+        # flatpak-builder updates the image's SDK with rename(), which overlayfs
+        # can refuse for a directory from a lower image layer, failing with
+        # "Invalid cross-device link". Prakriti's build does the same.
+        run: |
+          cp -a /var/lib/flatpak /var/lib/flatpak.copy
+          rm -rf /var/lib/flatpak
+          mv /var/lib/flatpak.copy /var/lib/flatpak
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: io.github.martinrixham.lsc.flatpak
+          manifest-path: io.github.martinrixham.lsc.json
