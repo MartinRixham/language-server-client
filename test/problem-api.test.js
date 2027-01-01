@@ -1,7 +1,9 @@
 import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
 
 import { serverFor } from '../src/launcher/language-servers.js';
 import { problemApi } from '../src/launcher/problems.js';
+import { removeTree } from './remove-tree.js';
 
 const [SERVER] = GLib.filename_from_uri(GLib.uri_resolve_relative(
     import.meta.url, 'fake-language-server.js', GLib.UriFlags.NONE));
@@ -163,6 +165,41 @@ describe('finding problems', () => {
         expect(await api.findsDefinitions(path)).toBe(false);
         expect(await api.findsDefinitions('/project/a.txt')).toBe(false);
         await expectAsync(api.findDefinitions('/project', '/project/a.txt', 0, 0)).toBeRejected();
+    });
+
+    describe('in a folder of JavaScript', () => {
+        let root;
+        let folder;
+
+        beforeEach(() => {
+            root = GLib.Dir.make_tmp('lsc-XXXXXX');
+            folder = `${root}/project`;
+            GLib.mkdir(folder, 0o700);
+        });
+
+        afterEach(() => removeTree(Gio.File.new_for_path(root)));
+
+        const given = async () => {
+            use('list');
+            api.openDocument(folder, `${folder}/a.js`, 1, 'bad');
+            const [{ path: told, problems }, ...others] = await api.nextProblems();
+            expect(told).toBe(`${folder}/a.js`);
+            expect(others).toEqual([]);
+
+            return problems[0].message;
+        };
+
+        it('has the server take in all of it, without writing there', async () => {
+            expect(await given()).toBe('jsconfig.json,a.js');
+            expect(GLib.file_test(`${folder}/jsconfig.json`, GLib.FileTest.EXISTS)).toBe(false);
+        });
+
+        for (const name of ['project/jsconfig.json', 'project/tsconfig.json', 'tsconfig.json']) {
+            it(`leaves that to ${name}, if there is one`, async () => {
+                GLib.file_set_contents(`${root}/${name}`, '{}');
+                expect(await given()).toBe('a.js');
+            });
+        }
     });
 
     it('answers a page that has gone when another asks', async () => {

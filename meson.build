@@ -90,6 +90,15 @@ if minijasmine.found()
     suite: 'unit',
   )
 
+  # Apart, as these wait for the language servers.
+  test('real-servers', minijasmine,
+    args: [files('test/real-servers.test.js'), '-m'],
+    env: { 'GJS_DEBUG_OUTPUT': '/dev/null' },
+    protocol: 'tap',
+    suite: 'unit',
+    timeout: 120,
+  )
+
   # The app in a real window, in a headless mutter, as Prakriti tests its own.
   # They are skipped without one.
   mutter = find_program('mutter', required: get_option('integration_tests'))

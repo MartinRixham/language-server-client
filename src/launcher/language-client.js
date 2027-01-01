@@ -167,6 +167,14 @@ export class LanguageClient {
         this.pull(path);
     }
 
+    // Gives the server a file that is not on disk, as if it were. Its problems are
+    // not told of.
+    provide(path, language, text) {
+        this.#notify('textDocument/didOpen', {
+            textDocument: { uri: uriOf(path), languageId: language, version: 1, text },
+        });
+    }
+
     has(path) {
         return this.#documents.has(path);
     }

@@ -1,0 +1,52 @@
+import GLib from 'gi://GLib';
+
+import { runGit } from './git.js';
+
+// A server given more than this would be long at reading them.
+const MAX_FILES = 10_000;
+
+const join = (...names) => GLib.build_filenamev(names);
+
+// Whether any of the directories, or any that they are in, has a file of one of
+// these names.
+function hasAbove(directories, names) {
+    const all = new Set(directories);
+
+    // What is added while going through a set is gone through too.
+    for (const directory of all) {
+        all.add(GLib.path_get_dirname(directory));
+    }
+
+    return [...all].some((directory) =>
+        names.some((name) => GLib.file_test(join(directory, name), GLib.FileTest.EXISTS)));
+}
+
+// The paths of the files in a folder that match Git's patterns, without what
+// .gitignore leaves out. It need not be in a repository.
+async function filesIn(folder, patterns) {
+    const git = GLib.find_program_in_path('git');
+    if (!git) return [];
+
+    // It has a match for nothing in every file that is not empty.
+    const { output } = await runGit(git, folder,
+        'grep', '--no-index', '--exclude-standard', '--no-full-name', '-l', '-z', '-e', '', '--', ...patterns);
+
+    return output.split('\0').filter((name) => name).map((name) => join(folder, name));
+}
+
+// What to tell a server of what is in a folder, if nothing there does: { options,
+// file }, which are more options to start it with, and a file to give it as if it
+// were there, { path, language, text }. Either can be undefined.
+export async function projectIn(folder, { names, patterns, options, file } = {}) {
+    if (!names || hasAbove([folder], names)) return {};
+
+    if (file) {
+        return { file: { ...file, path: join(folder, file.name) } };
+    }
+
+    const paths = await filesIn(folder, patterns);
+
+    if (!paths.length || paths.length > MAX_FILES || hasAbove(paths.map((path) => GLib.path_get_dirname(path)), names)) return {};
+
+    return { options: options(paths) };
+}

@@ -6,11 +6,44 @@
 //
 // Opening a folder should not run what is in it, so none is here that does by
 // default, unless its options stop it.
+//
+// Some know only the open files, and what those import, unless there is a file in
+// the folder that says what else is in the project. `project` is what to tell the
+// server if there is none of its `names`, without writing anything: a `file` to
+// give it as if it were there, or `options` from the paths of those that match
+// Git's `patterns`.
+
+// As the server has it with no such file, except that it takes in the whole folder.
+const JS_PROJECT = {
+    compilerOptions: { module: 'preserve', jsx: 'preserve', strict: false, types: ['*'] },
+    // Looking for types to download crashes TypeScript 7.1 at an import with a
+    // query, such as 'gi://Gtk?version=4.0'.
+    typeAcquisition: { enable: false },
+    exclude: ['**/node_modules', '**/.*/', '**/build', '**/dist'],
+};
+
+// What clangd would run for each by itself, once it is open.
+const clangProject = (paths) => ({
+    compilationDatabaseChanges: Object.fromEntries(paths.map((path) => [path, {
+        workingDirectory: path.slice(0, path.lastIndexOf('/')) || '/',
+        compilationCommand: ['clang', path],
+    }])),
+});
+
+// Each is the top of a crate, and says what else is in it.
+const rustProject = (paths) => ({
+    linkedProjects: [{ crates: paths.map((path) => ({ root_module: path, edition: '2021', deps: [] })) }],
+});
 
 const SERVERS = [
     {
         command: ['clangd'],
         languages: { c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hh: 'cpp', hpp: 'cpp', hxx: 'cpp' },
+        project: {
+            names: ['compile_commands.json', 'build/compile_commands.json', 'compile_flags.txt', '.clangd'],
+            patterns: ['*.c', '*.cc', '*.cpp', '*.cxx'],
+            options: clangProject,
+        },
     },
     {
         // TypeScript has a server of its own from version 7.
@@ -19,6 +52,10 @@ const SERVERS = [
         languages: {
             js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascriptreact',
             ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'typescriptreact',
+        },
+        project: {
+            names: ['tsconfig.json', 'jsconfig.json'],
+            file: { name: 'jsconfig.json', language: 'jsonc', text: JSON.stringify(JS_PROJECT) },
         },
     },
     {
@@ -35,6 +72,11 @@ const SERVERS = [
             cargo: { buildScripts: { enable: false } },
             procMacro: { enable: false },
             checkOnSave: false,
+        },
+        project: {
+            names: ['Cargo.toml', 'rust-project.json', '.rust-project.json'],
+            patterns: [':(glob)**/main.rs', ':(glob)**/lib.rs'],
+            options: rustProject,
         },
     },
     {

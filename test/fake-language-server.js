@@ -1,7 +1,8 @@
 // A language server for the tests, run as a program: it finds a problem wherever
 // a file says "bad". Its argument is how: 'push' tells of them unasked, 'pull'
 // only when asked, and only the second time, and so with where "bad" is used or
-// defined, which is where it is first, 'die' exits at the text "die", and 'gone' exits at once.
+// defined, which is where it is first, 'list' tells
+// of the files it has been given instead, 'die' exits at the text "die", and 'gone' exits at once.
 
 import Gio from 'gi://Gio';
 import GioUnix from 'gi://GioUnix';
@@ -25,13 +26,15 @@ let modified = false;
 
 const send = (message) => output.write_all(encodeMessage({ jsonrpc: '2.0', ...message }), null);
 
+const names = () => [...texts.keys()].map((uri) => uri.slice(uri.lastIndexOf('/') + 1)).join();
+
 const find = (uri) => texts.get(uri).split('\n').flatMap((text, line) => {
     const character = text.indexOf('bad');
 
     return character < 0 ? [] : [{
         range: { start: { line, character }, end: { line, character: character + 3 } },
         severity: 1,
-        message: `Bad ${ready ? '' : 'too early '}ü`,
+        message: mode === 'list' ? names() : `Bad ${ready ? '' : 'too early '}ü`,
         source: 'fake',
     }, { range: { start: { line, character }, end: { line, character } }, severity: 4, message: 'A hint' }];
 });

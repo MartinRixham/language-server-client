@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 import { findServer } from './find-server.js';
 import { LanguageClient } from './language-client.js';
 import { serverFor } from './language-servers.js';
+import { projectIn } from './project.js';
 import { usageSnippets } from './usages.js';
 
 // What language servers find wrong in the open files, and where what is in them
@@ -33,15 +34,22 @@ export function problemApi(find = findServer) {
 
         try {
             const argv = await find(server);
+            const { options, file } = argv ? await projectIn(folder, server.project) : {};
 
             // It may have been for a folder that is no longer open.
             if (!argv || current !== clients) return null;
 
-            return new LanguageClient(argv, folder, server.options, (path, version, problems) => {
+            const client = new LanguageClient(argv, folder, { ...server.options, ...options }, (path, version, problems) => {
                 if (current === clients) {
                     tell(path, version, problems);
                 }
             });
+
+            if (file) {
+                client.provide(file.path, file.language, file.text);
+            }
+
+            return client;
         }
         catch (e) {
             logError(e, `Starting ${server.command[0]}`);

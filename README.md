@@ -53,6 +53,13 @@ the code, and choose Go to Definition or Find Usages. The menu has those once th
 server for the file has started, if it can. Back (Alt+Left) then returns to where
 you were, even in the same file.
 
+For JavaScript and TypeScript, a `tsconfig.json` or `jsconfig.json` says which files
+to look in. If the folder has neither, and nor does any that it is in, all of it is
+looked in, except for `node_modules`, `build`, `dist` and hidden directories.
+Likewise, C and C++ files are all looked in if there is no `compile_commands.json`
+or other settings for `clangd`, and Rust files if there is no `Cargo.toml`, from each
+`main.rs` or `lib.rs`.
+
 | Language               | Server                                                      |
 |------------------------|-------------------------------------------------------------|
 | JavaScript, TypeScript | TypeScript                                                  |
