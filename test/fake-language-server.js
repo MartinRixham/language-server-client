@@ -4,8 +4,8 @@
 // defined, which is where it is first, 'library' has that in a library, by names of
 // its own, or one that leads out of it, 'moved' has it at /project/made/Thing, if its
 // settings say that it can, 'late' finds nothing until it has said that it is ready,
-// 'list' tells of the files it has been given instead, 'die' exits at the text "die",
-// and 'gone' exits at once.
+// 'range' tells of what each change is in place of, 'list' tells of the files it has
+// been given instead, 'die' exits at the text "die", and 'gone' exits at once.
 
 import Gio from 'gi://Gio';
 import GioUnix from 'gi://GioUnix';
@@ -69,8 +69,13 @@ const handlers = {
         send({ id: 'config', method: 'workspace/configuration', params: { items: mode === 'moved' ? [{ section: 'fake' }] : [{}, {}] } });
     },
     'textDocument/didOpen': ({ textDocument: { uri, version, text } }) => take(uri, version, text),
-    'textDocument/didChange': ({ textDocument: { uri, version }, contentChanges: [{ text }] }) =>
-        take(uri, version, text),
+    'textDocument/didChange': ({ textDocument: { uri, version }, contentChanges: [{ range, text }] }) => {
+        if (mode === 'range') {
+            send({ method: 'fake/changed', params: range });
+        }
+
+        take(uri, version, text);
+    },
     'textDocument/diagnostic': ({ textDocument: { uri } }) => {
         if (!refused) {
             refused = true;

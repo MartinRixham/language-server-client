@@ -1,5 +1,6 @@
 import { javaCommand, javaContainer, javaOptions, javaOptionsFor, javaSources, MIN_JAVA } from './java.js';
 import { kotlinContainer, kotlinSources } from './kotlin.js';
+import { rubyCommand, rubyContainer, rubyOptions } from './ruby.js';
 import { scalaContainer } from './scala.js';
 
 // The language servers, and the files each is for. `bundled` is where the copy is
@@ -29,7 +30,9 @@ import { scalaContainer } from './scala.js';
 // does `own` with the user's own compiler. It may need what `imports` says: to be run
 // once with the network, which does run what is in the project. `sources` is how to
 // ask for the text of what is defined where there is no file, and `optionsFor` gives
-// more options from the path of the first open file.
+// more options from the path of the first open file. `ownCommand` is how to run the
+// user's own, from its path and the folder, if not just by that. One that
+// `needsRange` does not take a whole new text as the protocol allows.
 
 // As the server has it with no such file, except that it takes in the whole folder.
 const JS_PROJECT = {
@@ -151,6 +154,15 @@ const SERVERS = [
         command: ['metals'],
         languages: { scala: 'scala', sc: 'scala' },
         container: scalaContainer,
+    },
+    {
+        command: ['ruby-lsp'],
+        ownCommand: rubyCommand,
+        // Some of these are the whole of a file's name.
+        languages: { rb: 'ruby', rake: 'ruby', gemspec: 'ruby', ru: 'ruby', gemfile: 'ruby', rakefile: 'ruby' },
+        options: rubyOptions,
+        needsRange: true,
+        container: rubyContainer,
     },
     {
         command: ['gopls'],

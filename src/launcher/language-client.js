@@ -44,6 +44,13 @@ const uriOf = (path) => Gio.File.new_for_path(path).get_uri();
 // Servers differ in which characters they escape. Null if it is not a file.
 const pathOf = (uri) => Gio.File.new_for_uri(uri).get_path();
 
+// From the start of a text to its end.
+function rangeOf(text) {
+    const lines = text.split('\n');
+
+    return { start: { line: 0, character: 0 }, end: { line: lines.length - 1, character: lines.at(-1).length } };
+}
+
 const placeOf = ({ line, character }) => ({ line, column: character });
 
 const delay = (time) => new Promise((resolve) => {
@@ -113,6 +120,9 @@ export class LanguageClient {
     // Where a directory is that the server has elsewhere: { from, to }, if there is one.
     #moved;
 
+    // Whether a change has to say what it is in place of, even if that is everything.
+    #needsRange;
+
     // Whether a notification says that the server knows the whole project, if it does say.
     #isReady;
 
@@ -138,8 +148,9 @@ export class LanguageClient {
     // the one they are of, as far as the server says. Any other notification is
     // given to onNotification(method, params).
     constructor(argv, folder, options, onProblems, {
-        sources = null, onNotification = () => { }, configuration, moved, isReady,
+        sources = null, onNotification = () => { }, configuration, moved, isReady, needsRange = false,
     } = {}) {
+        this.#needsRange = needsRange;
         this.#isReady = isReady;
         this.#ready = isReady ? new Promise((resolve) => { this.#setReady = resolve; }) : Promise.resolve();
         this.#configuration = configuration;
@@ -175,6 +186,8 @@ export class LanguageClient {
             capabilities: {
                 ...CAPABILITIES,
                 workspace: { ...CAPABILITIES.workspace, ...(this.#configuration && { configuration: true }) },
+                // It may be how it says that it is ready.
+                ...(this.#isReady && { window: { workDoneProgress: true } }),
             },
         }, true);
 
@@ -342,12 +355,14 @@ export class LanguageClient {
     }
 
     change(path, version, text) {
-        Object.assign(this.#documents.get(path), { version, text });
+        const document = this.#documents.get(path);
+        const range = this.#needsRange ? rangeOf(document.text) : undefined;
+        Object.assign(document, { version, text });
         if (this.keeps(path)) return;
 
         this.#notify('textDocument/didChange', {
             textDocument: { uri: this.#uriOf(path), version },
-            contentChanges: [{ text }],
+            contentChanges: [{ range, text }],
         });
         this.pull(path);
     }
@@ -507,7 +522,7 @@ export class LanguageClient {
             this.#take(message.params);
         }
         else {
-            if (this.#isReady?.(message.method)) {
+            if (this.#isReady?.(message.method, message.params)) {
                 this.#setReady();
             }
 

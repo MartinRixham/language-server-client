@@ -262,7 +262,8 @@ export async function containServer(server, folder, tell) {
     const lock = container.lock ? lockOf({ root, projects }, container.lock, packages) : null;
     const project = container.writes ? makeProject(built, container.writes) : null;
     const nearest = projects.length === 1 ? projects[0] : folder;
-    const inside = container.whole ? root : imports ? nearest : folder;
+    const isAround = container.around && projects.some((path) => folder.startsWith(`${path}/`));
+    const inside = container.whole ? root : imports || isAround ? nearest : folder;
     const places = { id, server: program, root, inside, packages, built, library, lock, project };
     let isComplete = true;
     let isImported = false;
@@ -309,6 +310,6 @@ export async function containServer(server, folder, tell) {
         configuration: container.configuration,
         isReady: container.isReady,
         // What it writes is elsewhere, and can have what the user is to see.
-        moved: project && { from: join(root, container.writes), to: join(project, container.writes) },
+        moved: container.moved?.(places) ?? (project && { from: join(root, container.writes), to: join(project, container.writes) }),
     };
 }

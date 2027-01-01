@@ -98,7 +98,9 @@ export async function findServer(server, folder) {
     const bundled = bundledCommand(server, SERVERS, await outputOf(['uname', '-m']),
         sandboxed ? (path) => hostPath(path) : undefined);
     const [program, ...args] = server.command;
-    const own = (path) => path && [...(server.confined ? confine(path) : []), path, ...args];
+    const own = (path) => path && [
+        ...(server.confined ? confine(path) : []), ...(server.ownCommand?.(path, folder) ?? [path]), ...args,
+    ];
 
     if (!sandboxed) {
         return bundled ?? own(GLib.find_program_in_path(program));

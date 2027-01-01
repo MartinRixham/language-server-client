@@ -67,6 +67,7 @@ or other settings for `clangd`, and Rust files if there is no `Cargo.toml`, from
 | Rust                   | rust-analyzer, with your own Cargo or a container's         |
 | Java                   | Eclipse's jdtls, in a container or with your own Java 21    |
 | Kotlin                 | JetBrains' kotlin-lsp, in a container                       |
+| Ruby                   | Shopify's ruby-lsp, in a container, or your own             |
 | Scala                  | Metals, in a container                                      |
 | Shell                  | bash-language-server, with ShellCheck                       |
 | JSON, CSS, SCSS        | Visual Studio Code's                                        |
@@ -104,6 +105,15 @@ them anything. What is above of importing in Java is true of it too. With no pro
 or one that could not be imported, it knows all of the folder's Kotlin but no
 libraries other than its own, so it finds errors where others are used. It sees Java's
 code from Kotlin, but Java's server does not see Kotlin's.
+
+Ruby's server is downloaded for a container too, and is not included. It needs no more
+than the source of the gems that `Gemfile.lock` says a project uses, so those are
+downloaded without running anything of the project's or theirs, and the server has no
+network. Without a `Gemfile.lock`, it knows only the folder's own code and Ruby's, and
+it never knows gems from Git, or from a server that asks who you are. It finds only
+what is not valid Ruby, and does not run a project's RuboCop. Without Podman, your own
+`ruby-lsp` is used if it is in your `PATH`, but knows no gems, as it would have to run
+the `Gemfile`.
 
 Scala's server, Metals, is downloaded for a container too, and is not included. What
 is above of importing in Java is true of an `sbt` project: that runs what is in it,

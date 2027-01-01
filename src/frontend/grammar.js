@@ -27,7 +27,7 @@ const GRAMMARS = new Map([
     ['rs', 'rust/tree-sitter-rust.wasm', [theirs('rust'), ours('rust')]],
     ['py pyi', 'python/tree-sitter-python.wasm', [theirs('python'), ours('python')]],
     ['sh bash zsh', 'bash/tree-sitter-bash.wasm', [theirs('bash')]],
-    ['rb', 'ruby/tree-sitter-ruby.wasm', [theirs('ruby'), ours('ruby')]],
+    ['rb rake gemspec ru gemfile rakefile', 'ruby/tree-sitter-ruby.wasm', [theirs('ruby'), ours('ruby')]],
     ['php', 'php/tree-sitter-php.wasm', [ours('php')]],
     ['lua', 'lua/tree-sitter-lua.wasm', [ours('lua')]],
     // These are mostly the whole of a file's name.

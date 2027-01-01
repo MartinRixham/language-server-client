@@ -6,6 +6,7 @@ import { kotlinSources } from '../src/launcher/kotlin.js';
 import { LanguageClient } from '../src/launcher/language-client.js';
 import { serverFor } from '../src/launcher/language-servers.js';
 import { problemApi } from '../src/launcher/problems.js';
+import { rubyCommand, rubyContainer } from '../src/launcher/ruby.js';
 import { removeTree } from './remove-tree.js';
 
 const [SERVER] = GLib.filename_from_uri(GLib.uri_resolve_relative(
@@ -17,6 +18,7 @@ it('knows the server and language of a file by its name', () => {
     expect(serverFor('package.json').language).toBe('json');
     expect(serverFor('tsconfig.build.json').language).toBe('jsonc');
     expect(serverFor('a.kt').language).toBe('kotlin');
+    expect(serverFor('Rakefile').language).toBe('ruby');
     // It would be downloaded for any Gradle project.
     expect(serverFor('build.gradle.kts')).toBe(null);
     expect(serverFor('constructor')).toBe(null);
@@ -105,6 +107,40 @@ it('a server that says when it is ready is asked for nothing until then', async 
     finally {
         client.stop();
     }
+});
+
+it('can say that a change is in place of everything', async () => {
+    const start = async (needsRange) => {
+        let client;
+
+        try {
+            return await new Promise((resolve) => {
+                client = new LanguageClient([GLib.find_program_in_path('gjs'), '-m', SERVER, 'range'], '/project', {}, () => { }, {
+                    onNotification: (method, range) => method === 'fake/changed' && resolve(range),
+                    needsRange,
+                });
+                client.open('/project/a.rb', 'ruby', 1, 'one\né😀');
+                client.change('/project/a.rb', 2, 'two');
+            });
+        }
+        finally {
+            client.stop();
+        }
+    };
+    expect(await start(true)).toEqual({ start: { line: 0, character: 0 }, end: { line: 1, character: 3 } });
+    expect(await start(false)).toBe(undefined);
+});
+
+it('knows when Ruby has read the whole project', () => {
+    const says = (token, kind) => rubyContainer.isReady('$/progress', { token, value: { kind } });
+    expect(says('indexing-progress', 'report')).toBe(false);
+    expect(says('other', 'end')).toBe(false);
+    expect(rubyContainer.isReady('window/logMessage')).toBe(false);
+    expect(says('indexing-progress', 'end')).toBe(true);
+});
+
+it('has the user\'s own Ruby server run nothing of the project\'s', () => {
+    expect(rubyCommand('/bin/ruby-lsp', '/a b')).toEqual(['env', '--chdir=/a b', 'BUNDLE_GEMFILE=/dev/null', '/bin/ruby-lsp']);
 });
 
 it('a server is told its settings, and can have some of the project elsewhere', async () => {

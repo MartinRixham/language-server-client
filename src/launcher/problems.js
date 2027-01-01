@@ -76,6 +76,7 @@ export function problemApi(find = findServer, contain = containServer) {
                 configuration: contained?.configuration,
                 moved: contained?.moved,
                 isReady: contained?.isReady,
+                needsRange: server.needsRange,
             });
 
             if (file) {
