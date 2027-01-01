@@ -16,6 +16,9 @@ export function problemApi(find = findServer, contain = containServer) {
     // if there is none.
     let clients = new Map();
 
+    // The client that made each file to read, by path, of what is in a library.
+    const makers = new Map();
+
     // The problems still to give the page, by path.
     const news = new Map();
 
@@ -67,9 +70,12 @@ export function problemApi(find = findServer, contain = containServer) {
                     tell(checked, version, problems);
                 }
             }, {
-                sources: server.sources && { ...server.sources, directory: SOURCES },
+                sources: server.sources && {
+                    ...server.sources, directory: GLib.build_filenamev([SOURCES, server.sources.name ?? '']),
+                },
                 configuration: contained?.configuration,
                 moved: contained?.moved,
+                isReady: contained?.isReady,
             });
 
             if (file) {
@@ -84,9 +90,13 @@ export function problemApi(find = findServer, contain = containServer) {
         }
     }
 
-    // The client for a file, if its server is running.
+    const isMade = (path) => path.startsWith(`${SOURCES}/`);
+
+    // The client for a file, if its server is running. One that was made to read means
+    // nothing to any other.
     async function clientFor(path) {
-        const client = await clients.get(serverFor(GLib.path_get_basename(path))?.server);
+        const client = isMade(path) ? makers.get(path)
+            : await clients.get(serverFor(GLib.path_get_basename(path))?.server);
 
         return client?.running ? client : null;
     }
@@ -111,7 +121,7 @@ export function problemApi(find = findServer, contain = containServer) {
             const found = serverFor(GLib.path_get_basename(path));
             if (!found) return;
 
-            if (!clients.has(found.server)) {
+            if (!isMade(path) && !clients.has(found.server)) {
                 clients.set(found.server, start(found.server, folder, path));
             }
 
@@ -120,8 +130,7 @@ export function problemApi(find = findServer, contain = containServer) {
             if (client?.has(path)) {
                 client.pull(path);
             }
-            // One that was made to read means nothing to another server.
-            else if (!path.startsWith(`${SOURCES}/`) || client?.keeps(path)) {
+            else {
                 client?.open(path, found.language, version, text);
             }
         },
@@ -170,6 +179,12 @@ export function problemApi(find = findServer, contain = containServer) {
             const client = await openClientFor(path);
             const definitions = await client.findDefinitions(path, { line, column });
 
+            for (const { path: made } of definitions) {
+                if (isMade(made)) {
+                    makers.set(made, client);
+                }
+            }
+
             return usageSnippets(definitions, folder, (defining) => client.textOf(defining));
         },
 
@@ -209,6 +224,7 @@ export function problemApi(find = findServer, contain = containServer) {
         stopServers() {
             const stopping = clients;
             clients = new Map();
+            makers.clear();
             news.clear();
             notices = [];
 

@@ -3,8 +3,9 @@
 // only when asked, and only the second time, and so with where "bad" is used or
 // defined, which is where it is first, 'library' has that in a library, by names of
 // its own, or one that leads out of it, 'moved' has it at /project/made/Thing, if its
-// settings say that it can, 'list' tells
-// of the files it has been given instead, 'die' exits at the text "die", and 'gone' exits at once.
+// settings say that it can, 'late' finds nothing until it has said that it is ready,
+// 'list' tells of the files it has been given instead, 'die' exits at the text "die",
+// and 'gone' exits at once.
 
 import Gio from 'gi://Gio';
 import GioUnix from 'gi://GioUnix';
@@ -24,6 +25,7 @@ const reader = new MessageReader();
 const texts = new Map();
 let ready = false;
 let settled = false;
+let isLate = mode === 'late';
 let refused = false;
 let modified = false;
 
@@ -79,6 +81,8 @@ const handlers = {
         return { result: { kind: 'full', items: find(uri) } };
     },
     'textDocument/references': ({ textDocument: { uri }, position, context }) => {
+        if (isLate) return { result: [] };
+
         if (!modified) {
             modified = true;
 
@@ -104,7 +108,9 @@ const handlers = {
             const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } };
             const there = uri.startsWith('fake:') ? 'fake://contents/a.jar/in/Other.java?' : 'fake://contents/a.jar/in%20it/Thing.class?a=/b';
 
-            return { result: { uri: line ? 'fake://contents/a.jar/%2E%2E/Thing.class' : there, range } };
+            const wanted = [there, 'fake://contents/a.jar/%2E%2E/Thing.class', 'other:///some/where/b.jar!/in/Thing.kt'];
+
+            return { result: { uri: wanted[line], range } };
         }
 
         const [{ range }] = find(uri);
@@ -128,6 +134,11 @@ for (;;) {
         if (id === 'config') {
             ready = JSON.stringify(result) === '[null,null]';
             settled = result[0]?.a === 1;
+
+            if (mode === 'late') {
+                isLate = false;
+                send({ method: 'fake/ready' });
+            }
         }
 
         const response = handlers[method]?.(params);

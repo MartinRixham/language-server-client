@@ -1,6 +1,8 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
+import { SOURCES } from '../src/launcher/cache.js';
+import { kotlinSources } from '../src/launcher/kotlin.js';
 import { LanguageClient } from '../src/launcher/language-client.js';
 import { serverFor } from '../src/launcher/language-servers.js';
 import { problemApi } from '../src/launcher/problems.js';
@@ -14,6 +16,9 @@ it('knows the server and language of a file by its name', () => {
     expect(serverFor('a.h').server.command).toEqual(['clangd']);
     expect(serverFor('package.json').language).toBe('json');
     expect(serverFor('tsconfig.build.json').language).toBe('jsonc');
+    expect(serverFor('a.kt').language).toBe('kotlin');
+    // It would be downloaded for any Gradle project.
+    expect(serverFor('build.gradle.kts')).toBe(null);
     expect(serverFor('constructor')).toBe(null);
     expect(serverFor('a.txt')).toBe(null);
 });
@@ -26,7 +31,14 @@ describe('what is defined in a library', () => {
     beforeEach(() => {
         directory = GLib.Dir.make_tmp('lsc-XXXXXX');
         client = new LanguageClient([GLib.find_program_in_path('gjs'), '-m', SERVER, 'library'], '/project', {}, () => { },
-            { sources: { scheme: 'fake', method: 'fake/text', directory: `${directory}/in` } });
+            {
+                sources: {
+                    schemes: ['fake', 'other'],
+                    request: (uri) => ['fake/text', { uri }],
+                    read: (text) => ({ text, extension: 'java' }),
+                    directory: `${directory}/in`,
+                },
+            });
         client.open('/project/a.java', 'java', 1, 'bad');
     });
 
@@ -47,10 +59,52 @@ describe('what is defined in a library', () => {
         expect(other.path).toBe(`${directory}/in/a.jar/in/Other.java`);
     });
 
+    it('is kept without the path of the library', async () => {
+        const [{ path }] = await client.findDefinitions('/project/a.java', { line: 2, column: 0 });
+        expect(path).toBe(`${directory}/in/b.jar/in/Thing.kt`);
+    });
+
     it('is not kept anywhere else, whatever the server calls it', async () => {
         expect(await client.findDefinitions('/project/a.java', { line: 1, column: 0 })).toEqual([]);
         expect(GLib.file_test(`${directory}/in`, GLib.FileTest.EXISTS)).toBe(false);
     });
+});
+
+it('only the server that made a file to read is asked of it', async () => {
+    const started = [];
+    const api = problemApi((server) => {
+        started.push(server.command[0]);
+        return null;
+    }, () => null);
+    await api.openDocument('/project', `${SOURCES}/kotlin/a.jar/Thing.java`, 1, '');
+    expect(await api.findsDefinitions(`${SOURCES}/kotlin/a.jar/Thing.java`)).toBe(false);
+    expect(started).toEqual([]);
+    await api.openDocument('/project', '/project/Thing.java', 1, '');
+    expect(started).toEqual(['jdtls']);
+});
+
+it('reads what Kotlin has of a library by the language it is in', () => {
+    expect(kotlinSources.read({ code: 'a', language: 'java' })).toEqual({ text: 'a', extension: 'java' });
+    expect(kotlinSources.read({ code: 'a', language: 'kotlin' })).toEqual({ text: 'a', extension: 'kt' });
+    expect(kotlinSources.read().text).toBe(undefined);
+});
+
+it('a server that says when it is ready is asked for nothing until then', async () => {
+    const methods = [];
+    const client = new LanguageClient([GLib.find_program_in_path('gjs'), '-m', SERVER, 'late'], '/project', {}, () => { }, {
+        onNotification: (method) => methods.push(method),
+        isReady: (method) => method === 'fake/ready',
+    });
+
+    try {
+        client.open('/project/a.ts', 'typescript', 1, 'bad');
+        const found = await client.findUsages('/project/a.ts', { line: 0, column: 0 });
+        expect(methods).toContain('fake/ready');
+        expect(found.length).toBe(1);
+    }
+    finally {
+        client.stop();
+    }
 });
 
 it('a server is told its settings, and can have some of the project elsewhere', async () => {

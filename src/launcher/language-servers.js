@@ -1,4 +1,5 @@
-import { javaCommand, javaContainer, javaOptions, javaOptionsFor, MIN_JAVA } from './java.js';
+import { javaCommand, javaContainer, javaOptions, javaOptionsFor, javaSources, MIN_JAVA } from './java.js';
+import { kotlinContainer, kotlinSources } from './kotlin.js';
 import { scalaContainer } from './scala.js';
 
 // The language servers, and the files each is for. `bundled` is where the copy is
@@ -137,7 +138,14 @@ const SERVERS = [
         optionsFor: javaOptionsFor,
         own: { version: ['java', '--version'], atLeast: MIN_JAVA, command: javaCommand },
         container: javaContainer,
-        sources: { scheme: 'jdt', method: 'java/classFileContents' },
+        sources: javaSources,
+    },
+    {
+        // Not .kts, which is mostly for Gradle, and it knows nothing of what that has.
+        command: ['kotlin-lsp', '--stdio'],
+        languages: { kt: 'kotlin' },
+        container: kotlinContainer,
+        sources: kotlinSources,
     },
     {
         command: ['metals'],

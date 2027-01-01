@@ -33,8 +33,9 @@ const namesIn = (directory) => [...Gio.File.new_for_path(directory).enumerate_ch
 // What of a folder is a project, by where there is a file with one of these names:
 // { root, projects }. The projects are the nearest directory that has one, from
 // the folder up, or else those in the folder. The root has all that they may need in
-// it, up to the highest directory that has one, short of the user's home.
-export function projectsOf(folder, names, home = GLib.get_home_dir()) {
+// it, up to the highest directory that has one, short of the user's home. If it is to
+// be the `whole` of a project, it is that alone if there is one in the folder.
+export function projectsOf(folder, names, whole = false, home = GLib.get_home_dir()) {
     const isProject = (directory) => names.some((name) => exists(join(directory, name)));
     const above = [];
 
@@ -50,7 +51,7 @@ export function projectsOf(folder, names, home = GLib.get_home_dir()) {
         .map((name) => join(folder, name))
         .filter(isProject);
 
-    return { root: folder, projects };
+    return { root: whole && projects.length === 1 ? projects[0] : folder, projects };
 }
 
 // Keeps a copy of the file that says which packages a project has, as it cannot be
@@ -166,6 +167,7 @@ async function importProject(container, places, folder, isProject) {
 
 async function importWithServer(container, places, folder) {
     const { isDone, hasFailed, last } = container.imports;
+    const request = typeof last === 'function' ? last(places) : last;
     let failed = false;
     let done;
     const finished = new Promise((resolve) => { done = resolve; });
@@ -182,7 +184,7 @@ async function importWithServer(container, places, folder) {
         });
 
     const isImported = await Promise.race([finished, client.gone.then(() => false)])
-        && !(await client.request(...last)).error;
+        && !(await client.request(...request)).error;
     await client.stop();
     // With the network, it may not stop when asked to.
     await succeeds(['podman', 'rm', '--force', '--ignore', '--time=1', `lsc-${places.id}`]);
@@ -192,8 +194,9 @@ async function importWithServer(container, places, folder) {
 
 // Has a server run in a container, with the compiler and packages that it needs, if
 // the user has no compiler of their own for the project in `folder`, or that would
-// run what is in it. Gives { argv, options, folder, configuration, moved }, which are for LanguageClient, or { guess: true } if that is not
-// possible, and it has to do without what the project says. Null if there is no need.
+// run what is in it. Gives { argv, options, folder, configuration, isReady, moved },
+// which are for LanguageClient, or { guess: true } if that is not possible, and it has to do
+// without what the project says. Null if there is no need.
 //
 // It is all downloaded the first time, and `tell` is called with what the user is
 // to know of that.
@@ -202,7 +205,7 @@ export async function containServer(server, folder, tell) {
     if (!container) return null;
 
     const { name, image, images = {}, installed, imports } = container;
-    const { root, projects } = projectsOf(folder, container.projects);
+    const { root, projects } = projectsOf(folder, container.projects, container.whole);
     if (!projects.length && !container.alone) return null;
     if (installed && await succeeds(['sh', '-c', installed])) return null;
 
@@ -258,9 +261,9 @@ export async function containServer(server, folder, tell) {
 
     const lock = container.lock ? lockOf({ root, projects }, container.lock, packages) : null;
     const project = container.writes ? makeProject(built, container.writes) : null;
-    const places = { id, server: program, root, packages, built, library, lock, project };
     const nearest = projects.length === 1 ? projects[0] : folder;
     const inside = container.whole ? root : imports ? nearest : folder;
+    const places = { id, server: program, root, inside, packages, built, library, lock, project };
     let isComplete = true;
     let isImported = false;
 
@@ -302,8 +305,9 @@ export async function containServer(server, folder, tell) {
     return {
         argv: onHost(containerCommand(container, places)),
         options: container.options({ ...places, importing: false }),
-        folder: inside,
+        folder: container.folder?.(places) ?? inside,
         configuration: container.configuration,
+        isReady: container.isReady,
         // What it writes is elsewhere, and can have what the user is to see.
         moved: project && { from: join(root, container.writes), to: join(project, container.writes) },
     };

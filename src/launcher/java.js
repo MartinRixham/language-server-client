@@ -58,6 +58,12 @@ export const javaOptions = settings({ import: { gradle: { enabled: false }, mave
 // With nothing to say what is in the project, it finds out from the first open file.
 export const javaOptionsFor = (path) => ({ triggerFiles: [Gio.File.new_for_path(path).get_uri()] });
 
+export const javaSources = {
+    schemes: ['jdt'],
+    request: (uri) => ['java/classFileContents', { uri }],
+    read: (text) => ({ text, extension: 'java' }),
+};
+
 export const javaContainer = {
     name: 'Java',
     projects: ['pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts'],

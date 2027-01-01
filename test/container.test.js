@@ -21,7 +21,7 @@ describe('a server in a container', () => {
         write('in/made.toml');
         write('in/src/a');
         expect(projectsOf(`${folder}/in/src`, ['made.toml'])).toEqual({ root: folder, projects: [`${folder}/in`] });
-        expect(projectsOf(`${folder}/in/src`, ['made.toml'], folder))
+        expect(projectsOf(`${folder}/in/src`, ['made.toml'], false, folder))
             .toEqual({ root: `${folder}/in`, projects: [`${folder}/in`] });
     });
 
@@ -32,6 +32,15 @@ describe('a server in a container', () => {
         const { root, projects } = projectsOf(folder, ['made.toml']);
         expect(root).toBe(folder);
         expect(projects.toSorted()).toEqual([`${folder}/a`, `${folder}/b`]);
+    });
+
+    it('is given only the one project in a folder, if it is for the whole of one', () => {
+        write('a/made.toml');
+        write('b/c');
+        expect(projectsOf(folder, ['made.toml'], true)).toEqual({ root: `${folder}/a`, projects: [`${folder}/a`] });
+        expect(projectsOf(folder, ['made.toml']).root).toBe(folder);
+        write('b/made.toml');
+        expect(projectsOf(folder, ['made.toml'], true).root).toBe(folder);
     });
 
     it('can write only what it builds, and has no network', () => {

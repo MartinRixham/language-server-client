@@ -99,7 +99,7 @@ export class LanguageClient {
     #writing = Promise.resolve();
 
     // How to ask for the text of what is defined where there is no file, if it can be,
-    // and where that is kept: { scheme, method, directory }.
+    // and where that is kept: { schemes, request, read, directory }.
     #sources;
 
     // What the server calls what is kept there, by path.
@@ -112,6 +112,14 @@ export class LanguageClient {
 
     // Where a directory is that the server has elsewhere: { from, to }, if there is one.
     #moved;
+
+    // Whether a notification says that the server knows the whole project, if it does say.
+    #isReady;
+
+    // Resolves when it does, or has gone. Until then it finds nothing, and does not say why.
+    #ready;
+
+    #setReady;
 
     // Resolves when the server has gone.
     gone;
@@ -130,8 +138,10 @@ export class LanguageClient {
     // the one they are of, as far as the server says. Any other notification is
     // given to onNotification(method, params).
     constructor(argv, folder, options, onProblems, {
-        sources = null, onNotification = () => { }, configuration, moved,
+        sources = null, onNotification = () => { }, configuration, moved, isReady,
     } = {}) {
+        this.#isReady = isReady;
+        this.#ready = isReady ? new Promise((resolve) => { this.#setReady = resolve; }) : Promise.resolve();
         this.#configuration = configuration;
         this.#moved = moved;
         this.#sources = sources;
@@ -272,24 +282,32 @@ export class LanguageClient {
     }
 
     #isSource(uri) {
-        return !!this.#sources && uri.startsWith(`${this.#sources.scheme}:`);
+        return !!this.#sources?.schemes.some((scheme) => uri.startsWith(`${scheme}:`));
     }
 
     // The path of a file with the text that the server has for a URI of its own, such
-    // as jdt://contents/library.jar/package/Name.class?more, or null if it has none.
+    // as jdt://contents/library.jar/package/Name.class?more, or null if it has none. If
+    // it has the path of the library too, as jar:///in/library.jar!/package/Name.kt
+    // does, that is left out.
     async #keep(uri) {
-        const { method, directory } = this.#sources;
+        const { request, read, directory } = this.#sources;
         const names = uri.replace(/\?.*/s, '').split('/').slice(3).map(decodeURIComponent);
+        const library = names.findIndex((name) => name.endsWith('!'));
+
+        if (library !== -1) {
+            names.splice(0, library + 1, names[library].slice(0, -1));
+        }
 
         // The server may have run what is in the project, so is not to say where to write.
         if (!names.length || names.some((name) => !name || name === '.' || name === '..' || /[/\0]/.test(name))) return null;
 
-        const { result } = await this.#request(method, { uri });
-        if (typeof result !== 'string') return null;
+        const { result } = await this.#request(...request(uri));
+        const { text, extension } = read(result ?? undefined);
+        if (typeof text !== 'string') return null;
 
-        const path = GLib.build_filenamev([directory, ...names]).replace(/\.class$/, '.java');
+        const path = GLib.build_filenamev([directory, ...names]).replace(/\.class$/, `.${extension}`);
         GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o700);
-        GLib.file_set_contents(path, result);
+        GLib.file_set_contents(path, text);
         // Changing it would do nothing.
         GLib.chmod(path, 0o400);
         this.#kept.set(path, uri);
@@ -298,6 +316,8 @@ export class LanguageClient {
     }
 
     async #find(method, path, { line, column }, params = {}) {
+        await this.#ready;
+
         for (let tries = 0; ; tries++) {
             const { result, error } = await this.#request(method, {
                 textDocument: { uri: this.#uriOf(path) },
@@ -466,6 +486,7 @@ export class LanguageClient {
 
         this.#requests.clear();
         this.#hasGone();
+        this.#setReady?.();
 
         if (failed) {
             for (const [path, { version }] of this.#documents) {
@@ -486,6 +507,10 @@ export class LanguageClient {
             this.#take(message.params);
         }
         else {
+            if (this.#isReady?.(message.method)) {
+                this.#setReady();
+            }
+
             this.#onNotification(message.method, message.params);
         }
     }

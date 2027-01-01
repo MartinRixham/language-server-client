@@ -66,6 +66,7 @@ or other settings for `clangd`, and Rust files if there is no `Cargo.toml`, from
 | Python                 | Pyright                                                     |
 | Rust                   | rust-analyzer, with your own Cargo or a container's         |
 | Java                   | Eclipse's jdtls, in a container or with your own Java 21    |
+| Kotlin                 | JetBrains' kotlin-lsp, in a container                       |
 | Scala                  | Metals, in a container                                      |
 | Shell                  | bash-language-server, with ShellCheck                       |
 | JSON, CSS, SCSS        | Visual Studio Code's                                        |
@@ -96,6 +97,13 @@ then tell others of its code, but not of your other files. It is done again when
 project's build files change, once you next open the folder. Without Podman, the
 server uses your own Java, from version 21, and does not import the project, so knows
 only the open file if there is a Maven or Gradle one, and otherwise all but libraries.
+
+Kotlin's server is downloaded for a container, which takes 1.2 GB, and is not
+included. It is JetBrains' own, which is not all open source, and is told not to send
+them anything. What is above of importing in Java is true of it too. With no project,
+or one that could not be imported, it knows all of the folder's Kotlin but no
+libraries other than its own, so it finds errors where others are used. It sees Java's
+code from Kotlin, but Java's server does not see Kotlin's.
 
 Scala's server, Metals, is downloaded for a container too, and is not included. What
 is above of importing in Java is true of an `sbt` project: that runs what is in it,
