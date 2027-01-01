@@ -548,6 +548,14 @@ describe('the workspace', () => {
             expect(html()).toBe(`${marked('my t')}ext of /project/a.txt\n`);
         });
 
+        it('are still shown after some that cannot be', async () => {
+            tell([{}]);
+            await settle();
+            tell([{ path, version: 1, problems: [problem] }]);
+            await settle();
+            expect(html()).toBe(`${marked('text')} of /project/a.txt\n`);
+        });
+
         it('are forgotten with the folder', async () => {
             const stops = callsOf('stopServers').length;
             await workspace.chooseFolder();

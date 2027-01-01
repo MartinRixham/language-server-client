@@ -21,8 +21,8 @@
         {
           "type": "git",
           "url": "https://github.com/martinrixham/prakriti.git",
-          "tag": "v0.1.3",
-          "commit": "cf31ebf2217ae9492e6855bd66eb5619358f5174"
+          "tag": "v0.1.4",
+          "commit": "658138320e5af019978a9a87f9981e1b02fcc4c3"
         }
       ]
     },

@@ -119,18 +119,27 @@ export class ProblemChecker {
             if (!found) break;
 
             for (const { path, version, problems } of found) {
-                const check = this.#checks.get(path);
-
-                // Those of an older version are out of place, and there will be
-                // others.
-                if (check?.version === version) {
-                    check.file.showProblems(problems, check.contents);
-                    this.#onChecked(path, worstOf(problems.map(({ severity }) => severity)));
+                // Or nothing would be shown in any file again.
+                try {
+                    this.#show(path, version, problems);
+                }
+                catch (error) {
+                    console.warn(`Showing the problems in ${path}: ${error?.message ?? error}`);
                 }
             }
         }
 
         this.#listening = false;
+    }
+
+    #show(path, version, problems) {
+        const check = this.#checks.get(path);
+
+        // Those of an older version are out of place, and there will be others.
+        if (check?.version === version) {
+            check.file.showProblems(problems, check.contents);
+            this.#onChecked(path, worstOf(problems.map(({ severity }) => severity)));
+        }
     }
 
     // What the launcher returns, or null if it fails, which is not worth a toast.
