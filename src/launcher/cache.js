@@ -5,6 +5,9 @@ const join = (...names) => GLib.build_filenamev(names);
 // In Flatpak this is the app's own, which has the same path on the host.
 const CACHE = join(GLib.get_user_cache_dir(), 'lsc');
 
+// The language servers that did not come with the app.
+export const DOWNLOADS = join(CACHE, 'servers');
+
 // What containers use.
 export const CONTAINERS = join(CACHE, 'containers');
 

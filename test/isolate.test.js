@@ -1,7 +1,7 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
-import { outputOf } from '../src/launcher/find-server.js';
+import { outputOf } from '../src/launcher/process.js';
 import { enclosing, isolate, keptIn } from '../src/launcher/isolate.js';
 import { removeTree } from './remove-tree.js';
 

@@ -24,7 +24,8 @@ gjs -m src/main.js
 
 Meson downloads [Tree-sitter](https://tree-sitter.github.io/), a grammar for each
 language it colours by its syntax. The second `meson setup` downloads the
-[language servers](#language-servers), without which it uses only your own.
+[language servers](#language-servers), without which it uses your own, or offers to
+download them.
 Without the grammars, and for Vala, Meson and desktop entries, which have none that
 suits them, the colours come from simpler patterns, if there are any for the
 language.
@@ -59,11 +60,18 @@ another, use Open With in Files, or `gio mime inode/directory org.gnome.Nautilus
 Errors and warnings are underlined in the code as you type, with what is wrong in
 a tooltip, and so are the names of the files that have them, once opened, and of the
 directories those are in. They come from [language servers](https://microsoft.github.io/language-server-protocol/),
-most of which are included, for x86-64 and 64-bit Arm. Meson downloads them, with
+most of which can be included, for x86-64 and 64-bit Arm. Meson downloads them, with
 the [Node.js](https://nodejs.org/) that some need, and GCC's libatomic for that, as
 not every system has it.
 
-They also find where a symbol is defined, and where it is used: right-click it in
+If the app was built without them, it uses your own, if it is in your `PATH` and
+works. Otherwise it downloads the same ones, each the first time that you open a file
+that needs it. It asks you before the first, and downloads none if the connection is
+metered. They are checked against the SHA-256 that is in `language-server/subprojects`,
+and kept in `lsc/servers` in your cache directory. In Flatpak that needs
+`--share=network`.
+
+The servers also find where a symbol is defined, and where it is used: right-click it in
 the code, and choose Go to Definition or Find Usages. The menu has those once the
 server for the file has started, if it can. Back (Alt+Left) then returns to where
 you were, even in the same file.

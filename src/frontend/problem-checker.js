@@ -1,4 +1,5 @@
 import { worstOf } from './problems.js';
+import { askToDownload } from './questions.js';
 
 // How long the user must stop typing for before a file is checked again.
 const CHECK_DELAY = 300;
@@ -42,6 +43,7 @@ export class ProblemChecker {
             this.#listening = true;
             this.#listen();
             this.#listenForNotices();
+            this.#listenForQuestions();
         }
     }
 
@@ -155,6 +157,15 @@ export class ProblemChecker {
             if (!notices) break;
 
             notices.forEach((notice) => this.#onNotice(notice));
+        }
+    }
+
+    async #listenForQuestions() {
+        for (;;) {
+            const question = await this.#call('nextQuestion');
+            if (!question) break;
+
+            await this.#call('answerQuestion', await askToDownload(question.language));
         }
     }
 

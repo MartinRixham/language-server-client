@@ -18,7 +18,7 @@ const C_LIBRARIES = [
 ];
 
 // The language servers, and the files each is for. `bundled` is where the copy is
-// that comes with the app, if one does, and `tools` where others are that it runs,
+// that comes with the app, or is downloaded as the `name` the user is told, if one is, and `tools` where others are that it runs,
 // by the environment variable that tells it. A `command` that has none is the
 // user's own, which may not be installed: gopls is not published as a program.
 // Nor is clangd for Arm, so there it is the user's own too.
@@ -26,7 +26,7 @@ const C_LIBRARIES = [
 // Opening a folder should not run what is in it, so none is here that does by
 // default, unless its options stop it, or it is `confined`, which has the system
 // stop it from running any other program, or `isolated`, which has the options of
-// isolate.js, what it `keeps` in a project, and if the user's own is to be `ownToo`.
+// isolate.js, and what it `keeps` in a project.
 //
 // Some know only the open files, and what those import, unless there is a file in
 // the folder that says what else is in the project. `project` is what to tell the
@@ -104,10 +104,10 @@ const rustContainer = {
 
 const SERVERS = [
     {
+        name: 'C and C++',
         command: ['clangd'],
         bundled: 'clangd-{arch}/bin/clangd',
         isolated: {
-            ownToo: true,
             sees: ['.config/clangd', ...C_LIBRARIES],
             // Its index, which takes long to make: of a project in that, and of the rest here.
             writes: ['.cache/clangd'],
@@ -121,6 +121,7 @@ const SERVERS = [
         },
     },
     {
+        name: 'JavaScript and TypeScript',
         // TypeScript has a server of its own from version 7.
         command: ['tsc', '--lsp', '--stdio'],
         bundled: 'typescript-{arch}/lib/tsc',
@@ -135,12 +136,14 @@ const SERVERS = [
         },
     },
     {
+        name: 'Python',
         command: ['pyright-langserver', '--stdio'],
         bundled: 'pyright/langserver.index.js',
         isolated: { sees: PYTHONS },
         languages: { py: 'python', pyi: 'python' },
     },
     {
+        name: 'Rust',
         command: ['rust-analyzer'],
         bundled: 'rust-analyzer-{arch}/rust-analyzer',
         languages: { rs: 'rust' },
@@ -158,6 +161,7 @@ const SERVERS = [
         container: rustContainer,
     },
     {
+        name: 'Java',
         command: ['jdtls'],
         bundled: 'jdtls',
         languages: { java: 'java' },
@@ -193,6 +197,7 @@ const SERVERS = [
         languages: { go: 'go' },
     },
     {
+        name: 'Shell',
         command: ['bash-language-server', 'start'],
         bundled: 'bash-language-server/node_modules/bash-language-server/out/cli.js',
         isolated: {},
@@ -200,6 +205,7 @@ const SERVERS = [
         languages: { sh: 'shellscript', bash: 'shellscript' },
     },
     {
+        name: 'JSON',
         command: ['vscode-json-language-server', '--stdio'],
         bundled: 'vscode-json/jsonServerMain.js',
         // A file can say that its schema is on the web.
@@ -207,12 +213,14 @@ const SERVERS = [
         languages: { json: 'json', jsonc: 'jsonc' },
     },
     {
+        name: 'CSS',
         command: ['vscode-css-language-server', '--stdio'],
         bundled: 'vscode-css/cssServerMain.js',
         isolated: {},
         languages: { css: 'css', scss: 'scss' },
     },
     {
+        name: 'Lua',
         // It would otherwise write these where it is installed.
         command: [
             'lua-language-server',
@@ -227,6 +235,7 @@ const SERVERS = [
         options: { workspaceTrusted: false },
     },
     {
+        name: 'PHP',
         command: ['phpantom_lsp'],
         bundled: 'phpantom-{arch}/phpantom_lsp',
         isolated: { sees: ['.config/phpantom_lsp'] },

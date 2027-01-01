@@ -276,6 +276,50 @@ describe('finding problems', () => {
         expect((await problemsOf(1)).length).toBe(1);
     });
 
+    describe('asking to download a server', () => {
+        let given;
+        let agreed;
+        const consent = { isGiven: () => given, give: () => { given = true; } };
+
+        beforeEach(() => {
+            given = false;
+            agreed = [];
+            api = problemApi(async (server, folder, get) => {
+                await get();
+                return null;
+            }, async () => null, {
+                consent,
+                get: async (server, user) => { agreed.push(await user.agrees()); },
+            });
+        });
+
+        it('is done once for all, and again if the page did not answer', async () => {
+            const opened = [api.openDocument('/project', path, 1, ''), api.openDocument('/project', '/project/a.py', 1, '')];
+            expect(await api.nextQuestion()).toEqual({ language: 'C and C++' });
+            expect(await api.nextQuestion()).toEqual({ language: 'C and C++' });
+            api.answerQuestion(true);
+            await Promise.all(opened);
+            expect(agreed).toEqual([true, true]);
+            expect(given).toBe(true);
+        });
+
+        it('is not done again once the user has said no', async () => {
+            const opened = api.openDocument('/project', path, 1, '');
+            await api.nextQuestion();
+            api.answerQuestion(false);
+            await opened;
+            await api.openDocument('/project', '/project/a.py', 1, '');
+            expect(agreed).toEqual([false, false]);
+            expect(given).toBe(false);
+        });
+
+        it('is not done if they have agreed before', async () => {
+            given = true;
+            await api.openDocument('/project', path, 1, '');
+            expect(agreed).toEqual([true]);
+        });
+    });
+
     it('finds usages, in the text as it is changed, if the server can', async () => {
         use('pull');
         api.openDocument('/project', path, 1, 'bad\n');

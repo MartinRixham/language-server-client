@@ -193,6 +193,23 @@ describe('the workspace', () => {
         });
     });
 
+    it('asks whether to download language servers, and gives the answer', async () => {
+        const asked = [{ language: 'Python' }, { language: 'PHP' }];
+        const replies = ['download', 'cancel'];
+        const given = [];
+        const last = hold();
+        api.nextQuestion = async () => asked.shift() ?? null;
+        api.answerQuestion = (agreed) => {
+            given.push(agreed);
+            if (given.length === 2) last.resolve();
+        };
+        answer = async () => replies.shift();
+        await workspace.restore();
+        await last.promise;
+        expect(questions[0].body).toContain('Python');
+        expect(given).toEqual([true, false]);
+    });
+
     it('keeps the selection and scroll position of a file taken off the page and put back', async () => {
         await workspace.restore();
         const opened = await open('/project/a.txt');

@@ -3,6 +3,7 @@
 import './container.test.js';
 import './diff.test.js';
 import './directory-row.test.js';
+import './download.test.js';
 import './editor.test.js';
 import './file-matches.test.js';
 import './file-row.test.js';

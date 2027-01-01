@@ -2,7 +2,7 @@ import GLib from 'gi://GLib';
 
 import { SOURCES } from './cache.js';
 import { containServer } from './container.js';
-import { findServer } from './find-server.js';
+import { download, findServer } from './find-server.js';
 import { LanguageClient } from './language-client.js';
 import { serverFor } from './language-servers.js';
 import { projectIn } from './project.js';
@@ -10,8 +10,12 @@ import { usageSnippets } from './usages.js';
 
 // What language servers find wrong in the open files, and where what is in them
 // is used and defined, and its type. `find` gives what starts a server, or null if there is none,
-// and `contain` what starts it in a container, as containServer does.
-export function problemApi(find = findServer, contain = containServer) {
+// and `contain` what starts it in a container, as containServer does. Both can `get`
+// one that did not come with the app, once the user has given their `consent`, which
+// is kept as downloadConsent does.
+export function problemApi(find = findServer, contain = containServer, {
+    consent = { isGiven: () => false, give() { } }, get = download,
+} = {}) {
     // A promise of the client for each server that a file has needed, or of null
     // if there is none.
     let clients = new Map();
@@ -39,6 +43,31 @@ export function problemApi(find = findServer, contain = containServer) {
         deliver = null;
     }
 
+    // What to ask the user, until they answer: { language, answer }, and what gives the
+    // page that.
+    let question = null;
+    let deliverQuestion = null;
+
+    // A promise of what they said. They are not asked twice, until the app is next run.
+    let answered = null;
+
+    function stopWaitingForQuestion() {
+        deliverQuestion?.();
+        deliverQuestion = null;
+    }
+
+    // Whether the user agrees to download servers, where the first is for `language`.
+    async function agrees(language) {
+        if (consent.isGiven()) return true;
+
+        answered ??= new Promise((answer) => {
+            question = { language, answer };
+            stopWaitingForQuestion();
+        });
+
+        return answered;
+    }
+
     function tell(path, version, problems) {
         news.set(path, { path, version, problems });
         stopWaiting();
@@ -47,15 +76,20 @@ export function problemApi(find = findServer, contain = containServer) {
     // Starts a server for a folder, where the file at `path` is the first to be open.
     async function start(server, folder, path) {
         const current = clients;
+        const notify = (notice) => {
+            if (current === clients) {
+                notices.push(notice);
+                stopWaitingForNotices();
+            }
+        };
+
+        // Both may want it, and the user is to be told only once if it cannot be had.
+        let got;
+        const getOnce = () => (got ??= get(server, { agrees: () => agrees(server.name), tell: notify }));
 
         try {
-            const contained = await contain(server, folder, (notice) => {
-                if (current === clients) {
-                    notices.push(notice);
-                    stopWaitingForNotices();
-                }
-            });
-            const argv = contained?.argv ?? await find(server, folder);
+            const contained = await contain(server, folder, notify, getOnce);
+            const argv = contained?.argv ?? await find(server, folder, getOnce);
             const project = contained?.guess && server.project ? { ...server.project, names: [] } : server.project;
             const { options, file } = contained?.options ? contained
                 : argv ? await projectIn(folder, project) : {};
@@ -232,6 +266,28 @@ export function problemApi(find = findServer, contain = containServer) {
             notices = [];
 
             return found;
+        },
+
+        // Waits until there is something to ask the user, and then gives { language }, of
+        // the first server to be downloaded if they agree. Null if the page asks again.
+        async nextQuestion() {
+            stopWaitingForQuestion();
+
+            if (!question) {
+                await new Promise((resolve) => { deliverQuestion = resolve; });
+            }
+
+            return question && { language: question.language };
+        },
+
+        // Gives the answer to that, which is whether they do.
+        answerQuestion(agreed) {
+            if (agreed) {
+                consent.give();
+            }
+
+            question?.answer(agreed);
+            question = null;
         },
 
         // Closes every document, and stops the servers.

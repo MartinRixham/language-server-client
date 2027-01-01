@@ -6,9 +6,10 @@ import Gio from 'gi://Gio';
 
 import { cacheOf } from '../src/launcher/cache.js';
 import { containServer } from '../src/launcher/container.js';
-import { findServer, outputOf } from '../src/launcher/find-server.js';
+import { findServer } from '../src/launcher/find-server.js';
 import { serverFor } from '../src/launcher/language-servers.js';
 import { problemApi } from '../src/launcher/problems.js';
+import { outputOf } from '../src/launcher/process.js';
 import { removeTree } from './remove-tree.js';
 
 // How often to ask, in milliseconds, and how many times. Some answer with what

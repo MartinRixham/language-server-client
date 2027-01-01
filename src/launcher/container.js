@@ -2,8 +2,9 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
 import { cacheOf, CONTAINERS } from './cache.js';
-import { bundledServer, onHost, outputOf } from './find-server.js';
+import { bundledServer, onHost } from './find-server.js';
 import { LanguageClient } from './language-client.js';
+import { outputOf } from './process.js';
 import { filesIn } from './project.js';
 
 // So that SELinux lets it read the project, without changing the files' labels.
@@ -199,8 +200,8 @@ async function importWithServer(container, places, folder) {
 // without what the project says. Null if there is no need.
 //
 // It is all downloaded the first time, and `tell` is called with what the user is
-// to know of that.
-export async function containServer(server, folder, tell) {
+// to know of that. `get` downloads the server itself, if it did not come with the app.
+export async function containServer(server, folder, tell, get) {
     const { container } = server;
     if (!container) return null;
 
@@ -208,10 +209,6 @@ export async function containServer(server, folder, tell) {
     const { root, projects } = projectsOf(folder, container.projects, container.whole);
     if (!projects.length && !container.alone) return null;
     if (installed && await succeeds(['sh', '-c', installed])) return null;
-
-    // One that is not bundled is in its library.
-    const program = server.bundled ? await bundledServer(server) : null;
-    if (server.bundled && !program) return null;
 
     const cannot = (why) => {
         tell(`${why}, so not all of the code will be understood`);
@@ -222,6 +219,10 @@ export async function containServer(server, folder, tell) {
     if (!await succeeds(['podman', '--version'])) return cannot(`Podman is not installed, to run ${name} in a container`);
 
     if (![CONTAINERS, root].every(canMount)) return cannot(`${name} cannot run in a container in a folder with a colon in its path`);
+
+    // One that is not bundled is in its library.
+    const program = server.bundled ? await bundledServer(server, get) : null;
+    if (server.bundled && !program) return null;
 
     const { id, own, packages, built } = cacheOf(root, name);
     const libraries = join(CONTAINERS, 'libraries');

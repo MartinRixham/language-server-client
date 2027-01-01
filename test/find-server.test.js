@@ -1,7 +1,7 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
-import { bundledCommand, hostPath } from '../src/launcher/find-server.js';
+import { answers, bundledCommand, findServer, hostPath } from '../src/launcher/find-server.js';
 import { removeTree } from './remove-tree.js';
 
 describe('the servers that come with the app', () => {
@@ -66,5 +66,54 @@ describe('the servers that come with the app', () => {
         GLib.file_set_contents(info, '[Instance]\napp-path=/var/$&/files\n');
         expect(hostPath('/app/share/app/x', info)).toBe('/var/$&/files/share/app/x');
         expect(hostPath('/home/app/x', info)).toBe('/home/app/x');
+    });
+});
+
+describe('the user’s own server', () => {
+    const FAKE = Gio.File.new_for_uri(import.meta.url).get_parent().get_child('fake-language-server.js').get_path();
+    const script = `exec gjs -m "${FAKE}" push`;
+    const original = GLib.getenv('PATH');
+    let directory;
+
+    const install = (text) => {
+        GLib.file_set_contents(`${directory}/lsc-fake`, `#!/bin/sh\n${text}\n`);
+        GLib.chmod(`${directory}/lsc-fake`, 0o700);
+    };
+
+    beforeEach(() => {
+        directory = GLib.dir_make_tmp('lsc-test-XXXXXX');
+        GLib.setenv('PATH', `${directory}:${original}`, true);
+    });
+
+    afterEach(() => {
+        GLib.setenv('PATH', original, true);
+        removeTree(Gio.File.new_for_path(directory));
+    });
+
+    it('is one only if it answers as one', async () => {
+        install(script);
+        expect(await answers([`${directory}/lsc-fake`])).toBe(true);
+        install('echo "Unknown option --lsp"');
+        expect(await answers([`${directory}/lsc-fake`])).toBe(false);
+        install('exit 1');
+        expect(await answers([`${directory}/lsc-fake`])).toBe(false);
+        expect(await answers([`${directory}/gone`])).toBe(false);
+    });
+
+    it('is used before any is downloaded, if it works', async () => {
+        const server = { command: ['lsc-fake', '--stdio'], bundled: 'none/lsc-fake' };
+        const get = jasmine.createSpy('get').and.resolveTo(false);
+        install(script);
+        expect(await findServer(server, directory, get)).toEqual([`${directory}/lsc-fake`, '--stdio']);
+        expect(get).not.toHaveBeenCalled();
+
+        install('exit 1');
+        expect(await findServer(server, directory, get)).toBe(null);
+        expect(get).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not tried if there is no other to be had', async () => {
+        install('exit 1');
+        expect(await findServer({ command: ['lsc-fake'] }, directory)).toEqual([`${directory}/lsc-fake`]);
     });
 });

@@ -27,6 +27,21 @@ install_symlink('lib',
   pointing_to: '../../prakriti/frontend/lib',
 )
 
+# These say where the app is to download the language servers from that do not come
+# with it. They are not there in a build of the Flatpak that includes the servers.
+if import('fs').is_dir('language-server')
+  wraps = []
+  foreach server : ['bash-language-server', 'jdtls', 'pyright', 'vscode-css', 'vscode-json', 'clangd-x86_64']
+    wraps += 'language-server/subprojects' / server + '.wrap'
+  endforeach
+  foreach program : ['libatomic', 'lua-language-server', 'node', 'phpantom', 'rust-analyzer', 'shellcheck', 'typescript']
+    foreach arch : ['aarch64', 'x86_64']
+      wraps += 'language-server/subprojects' / program + '-' + arch + '.wrap'
+    endforeach
+  endforeach
+  install_data(wraps, install_dir: appdir / 'wraps')
+endif
+
 # Tree-sitter, which is downloaded: see grammar/*.wrap. In the source,
 # src/frontend/tree-sitter links to it.
 tree_sitter_dir = appdir / 'frontend' / 'tree-sitter'
