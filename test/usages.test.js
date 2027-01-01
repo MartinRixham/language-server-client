@@ -54,6 +54,17 @@ describe('the usages', () => {
         expect(snippets.focuses).toBe(1);
     });
 
+    it('can show what was found already, rather than what is still being found', async () => {
+        let finish;
+        const finding = usages.find('a', '/project', () => new Promise((resolve) => { finish = resolve; }));
+        usages.show('Definitions of a', result(), '/project');
+        finish({ files: [], more: false });
+        await finding;
+        expect(usages.title).toBe('Definitions of a');
+        expect(usages.shown).toBe(true);
+        expect(snippets.shown.files).toEqual(result().files);
+    });
+
     it('say if there are none, or why they could not be found', async () => {
         await usages.find('a', '/project', async () => ({ files: [], more: false }));
         expect(snippets.note).toBe('No usages found');

@@ -31,6 +31,9 @@ export class OpenFile {
     // Whether a language server can find where what is in it is used.
     canFindUsages = false;
 
+    // Whether it can find where that is defined.
+    canFindDefinitions = false;
+
     // Without the newline that ends the last line, which would look like another
     // line. As in Vim, saving puts it back, or adds it if there was none.
     #text;
@@ -64,7 +67,11 @@ export class OpenFile {
 
     #onEdited;
 
+    #onMoved;
+
     #onFindUsages;
+
+    #onGoToDefinition;
 
     #saving = Promise.resolve();
 
@@ -83,8 +90,8 @@ export class OpenFile {
 
     #wantsFocus = false;
 
-    // What to select once it is on the page, if not what was selected before.
-    #wantsSelection = null;
+    // The place to go to once it is on the page, if not where it was before.
+    #wantsPlace = null;
 
     // How far the textarea has scrolled, as [left, top]. It is a new one each time
     // the file is put back on the page.
@@ -108,10 +115,13 @@ export class OpenFile {
     #statusReads = 0;
 
     // `contents` are as readFile gives them. onModified(file) is called when
-    // `modified` changes, and onEdited() whenever the user changes the text.
-    // onFindUsages(symbol, line, column) is called when the user asks where the
-    // symbol at that place, counted from 0, is used.
-    constructor(path, name, { text, etag }, onModified, onEdited, onFindUsages) {
+    // `modified` changes, onEdited() whenever the user changes the text, and
+    // onMoved(from, to) whenever anything does, with the text before and after.
+    // onFindUsages(symbol, line, column) and onGoToDefinition, with the same, are
+    // called when the user asks where the symbol at that place, counted from 0, is
+    // used or defined.
+    constructor(path, name, { text, etag },
+        { onModified, onEdited, onMoved, onFindUsages, onGoToDefinition }) {
         this.path = path;
         this.name = name;
         this.#setSaved(text);
@@ -122,7 +132,9 @@ export class OpenFile {
         this.#highlight = (source, from, to) => highlight(source, language, from, to);
         this.#onModified = onModified;
         this.#onEdited = onEdited;
+        this.#onMoved = onMoved;
         this.#onFindUsages = onFindUsages;
+        this.#onGoToDefinition = onGoToDefinition;
     }
 
     // The text as saving would write it, but for how its lines end.
@@ -154,18 +166,49 @@ export class OpenFile {
     // Selects this much of a line, counted from 1, and scrolls to it. The file
     // may no longer have it, in which case it is the nearest there is.
     goTo(line, column, length) {
+        this.goToPlace({ selection: this.#rangeOf(line, column, length), scroll: null });
+    }
+
+    // Whether the selection is already within what goTo would select.
+    isAt(line, column, length) {
+        const [start, end] = this.#rangeOf(line, column, length);
+        const { selection } = this.place;
+
+        return selection[0] >= start && selection[1] <= end;
+    }
+
+    #rangeOf(line, column, length) {
         const lines = this.#text.split('\n').slice(0, line - 1);
         const start = Math.min(lengthOf(lines) + column, this.#text.length);
-        const selection = [start, Math.min(start + length, this.#text.length)];
 
-        if (this.#source?.isConnected) {
-            this.#source.setSelectionRange(...selection);
-            this.#focusSelection();
-            this.#centreSelection();
+        return [start, Math.min(start + length, this.#text.length)];
+    }
+
+    // Where the user is in the file: the selection, as [start, end], and how far
+    // it has scrolled, as [left, top], or null if the selection is to be centred.
+    get place() {
+        return this.#wantsPlace
+            ?? { selection: this.#source ? selectionOf(this.#source) : [0, 0], scroll: this.#scroll };
+    }
+
+    // Goes back to a place, and focuses the file.
+    goToPlace(place) {
+        if (!this.#source?.isConnected) {
+            this.#wantsPlace = place;
+            this.#wantsFocus = true;
+            return;
+        }
+
+        this.#source.setSelectionRange(...place.selection);
+        this.#wantsScroll = place.scroll;
+
+        if (place.scroll) {
+            this.#source.focus({ preventScroll: true });
+            this.#restoreScroll();
         }
         else {
-            this.#wantsSelection = selection;
-            this.#wantsFocus = true;
+            this.#focusSelection();
+            this.#centreSelection();
         }
     }
 
@@ -312,10 +355,9 @@ export class OpenFile {
 
     source = new Binding({
         init(element) {
-            const selection = this.#wantsSelection ?? (this.#source ? selectionOf(this.#source) : [0, 0]);
-            const goes = !!this.#wantsSelection;
-            this.#wantsScroll = goes ? null : this.#scroll;
-            this.#wantsSelection = null;
+            const { selection, scroll } = this.place;
+            this.#wantsScroll = scroll;
+            this.#wantsPlace = null;
             this.#source = element;
             this.#statusHtml = '';
             element.value = this.#text;
@@ -335,7 +377,7 @@ export class OpenFile {
                 element.focus({ preventScroll: !!this.#wantsScroll });
             }
 
-            if (goes) {
+            if (!scroll) {
                 this.#centreSelection();
             }
 
@@ -427,8 +469,10 @@ export class OpenFile {
     }
 
     #setText(text) {
-        this.#problems = moveProblems(this.#problems, this.#text, text);
+        const before = this.#text;
+        this.#problems = moveProblems(this.#problems, before, text);
         this.#text = text;
+        this.#onMoved(before, text);
     }
 
     #textChanged(element) {
@@ -535,7 +579,8 @@ export class OpenFile {
     #openMenu(event, element) {
         // Right-clicking has moved the caret there, unless it was on the selection.
         const [start, end] = selectionOf(element);
-        const symbol = this.canFindUsages && !this.#composing ? symbolAt(this.#text, start, end, this.name) : null;
+        const canFind = this.canFindDefinitions || this.canFindUsages;
+        const symbol = canFind && !this.#composing ? symbolAt(this.#text, start, end, this.name) : null;
         if (!symbol) return;
 
         event.preventDefault();
@@ -551,7 +596,12 @@ export class OpenFile {
         });
         const { text, line, column } = symbol;
         const menu = new Menu([
-            [{ label: 'Find Usages', action: () => this.#onFindUsages(text, line, column) }],
+            [
+                ...(this.canFindDefinitions
+                    ? [{ label: 'Go to Definition', action: () => this.#onGoToDefinition(text, line, column) }] : []),
+                ...(this.canFindUsages
+                    ? [{ label: 'Find Usages', action: () => this.#onFindUsages(text, line, column) }] : []),
+            ],
             [
                 ...(start === end ? [] : [command('Cut', 'cut'), command('Copy', 'copy')]),
                 command('Paste', 'paste'),

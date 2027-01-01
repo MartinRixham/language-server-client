@@ -31,6 +31,7 @@ const CAPABILITIES = {
         publishDiagnostics: { versionSupport: true, relatedInformation: true },
         diagnostic: { relatedInformation: true },
         references: {},
+        definition: {},
     },
     workspace: {
         workspaceFolders: true,
@@ -61,6 +62,14 @@ function problemOf({ range, severity = 1, message, source }) {
         message: message?.value ?? message,
         source: source ?? null,
     };
+}
+
+// Takes either of the protocol's forms of a place in a file, Location and
+// LocationLink. The path is null if it is not in a file.
+function locationOf({ uri, range, targetUri = uri, targetSelectionRange = range }) {
+    const { start, end } = targetSelectionRange;
+
+    return { path: pathOf(targetUri), start: placeOf(start), end: placeOf(end) };
 }
 
 // Talks to one language server, about the files open in one folder.
@@ -175,12 +184,27 @@ export class LanguageClient {
 
     // Where what is at a place in an open file is used, in any file, as
     // [{ path, start, end }], with its declaration.
-    async findUsages(path, { line, column }) {
+    findUsages(path, place) {
+        return this.#find('textDocument/references', path, place, { context: { includeDeclaration: true } });
+    }
+
+    // Whether the server can find definitions, once it has started.
+    async findsDefinitions() {
+        return !!(await this.#capabilities).definitionProvider;
+    }
+
+    // Where what is at a place in an open file is defined, as findUsages gives it.
+    // There can be more than one, such as where an interface is extended.
+    findDefinitions(path, place) {
+        return this.#find('textDocument/definition', path, place);
+    }
+
+    async #find(method, path, { line, column }, params = {}) {
         for (let tries = 0; ; tries++) {
-            const { result, error } = await this.#request('textDocument/references', {
+            const { result, error } = await this.#request(method, {
                 textDocument: { uri: uriOf(path) },
                 position: { line, character: column },
-                context: { includeDeclaration: true },
+                ...params,
             });
 
             if ([SERVER_CANCELLED, CONTENT_MODIFIED].includes(error?.code) && tries < MAX_RETRIES) {
@@ -192,9 +216,10 @@ export class LanguageClient {
                 throw new Error(error.message);
             }
 
-            return (result ?? [])
-                .map(({ uri, range }) => ({ path: pathOf(uri), start: placeOf(range.start), end: placeOf(range.end) }))
-                .filter((usage) => usage.path !== null);
+            // One alone may not be in an array.
+            return [result ?? []].flat()
+                .map(locationOf)
+                .filter((location) => location.path !== null);
         }
     }
 

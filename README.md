@@ -48,8 +48,10 @@ directories those are in. They come from [language servers](https://microsoft.gi
 most of which are included, for x86-64 and 64-bit Arm. Meson downloads them, with
 the [Node.js](https://nodejs.org/) that some need.
 
-They also find where a symbol is used: right-click it in the code, and choose Find
-Usages. The menu has that once the server for the file has started, if it can.
+They also find where a symbol is defined, and where it is used: right-click it in
+the code, and choose Go to Definition or Find Usages. The menu has those once the
+server for the file has started, if it can. Back (Alt+Left) then returns to where
+you were, even in the same file.
 
 | Language               | Server                                                      |
 |------------------------|-------------------------------------------------------------|

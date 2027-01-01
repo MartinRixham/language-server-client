@@ -1,7 +1,7 @@
 // A language server for the tests, run as a program: it finds a problem wherever
 // a file says "bad". Its argument is how: 'push' tells of them unasked, 'pull'
-// only when asked, and only the second time, and so with where "bad" is used, 'die'
-// exits at the text "die", and 'gone' exits at once.
+// only when asked, and only the second time, and so with where "bad" is used or
+// defined, which is where it is first, 'die' exits at the text "die", and 'gone' exits at once.
 
 import Gio from 'gi://Gio';
 import GioUnix from 'gi://GioUnix';
@@ -53,7 +53,9 @@ const take = (uri, version, text) => {
 };
 
 const handlers = {
-    initialize: () => ({ result: { capabilities: mode === 'pull' ? { diagnosticProvider: {}, referencesProvider: true } : {} } }),
+    initialize: () => ({ result: { capabilities: mode === 'pull' ? {
+        diagnosticProvider: {}, referencesProvider: true, definitionProvider: true,
+    } : {} } }),
     initialized: () => {
         send({ id: 'config', method: 'workspace/configuration', params: { items: [{}, {}] } });
     },
@@ -83,6 +85,16 @@ const handlers = {
         return isThere && context.includeDeclaration
             ? { result: found }
             : { error: { code: 1, message: 'Nothing there' } };
+    },
+    'textDocument/definition': ({ textDocument: { uri }, position: { line } }) => {
+        const [{ range }] = find(uri);
+
+        // The protocol has three forms for these.
+        return { result: [
+            null,
+            { uri, range },
+            [{ targetUri: uri, targetRange: { start: { line: 0, character: 0 }, end: range.end }, targetSelectionRange: range }],
+        ][line] };
     },
     shutdown: () => ({ result: null }),
     exit: () => System.exit(0),

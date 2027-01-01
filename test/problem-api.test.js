@@ -143,6 +143,28 @@ describe('finding problems', () => {
         expect(await api.findsUsages(path)).toBe(false);
     });
 
+    it('finds definitions, in whichever form the server gives them', async () => {
+        use('pull');
+        api.openDocument('/project', path, 1, 'one\n bad\nbad\n');
+        expect(await api.findsDefinitions(path)).toBe(true);
+        expect(await api.findDefinitions('/project', path, 0, 0)).toEqual({ files: [], more: false });
+
+        for (const line of [1, 2]) {
+            const { files } = await api.findDefinitions('/project', path, line, 1);
+            expect(files.map(({ name }) => name)).toEqual(['a (1).c']);
+            expect(files[0].snippets.flatMap(({ matches }) => matches))
+                .toEqual([{ line: 2, column: 1, length: 3, shownAt: 1 }]);
+        }
+    });
+
+    it('finds no definitions if the server cannot, or there is none', async () => {
+        use('push');
+        api.openDocument('/project', path, 1, 'bad');
+        expect(await api.findsDefinitions(path)).toBe(false);
+        expect(await api.findsDefinitions('/project/a.txt')).toBe(false);
+        await expectAsync(api.findDefinitions('/project', '/project/a.txt', 0, 0)).toBeRejected();
+    });
+
     it('answers a page that has gone when another asks', async () => {
         use('push');
         const first = api.nextProblems();

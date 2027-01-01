@@ -3,6 +3,7 @@ import { loadTemplate } from './lib/files.js';
 import { ToastOverlay } from './lib/toast-overlay.js';
 
 import { FileTree } from './file-tree.js';
+import { split } from './matches.js';
 import { OpenFile } from './open-file.js';
 import { ProblemChecker } from './problem-checker.js';
 import { SidebarEdge } from './sidebar-edge.js';
@@ -37,6 +38,9 @@ export class Workspace {
     #wanted = null;
 
     #trail = new Trail();
+
+    // How many times the user asked where a symbol is used or defined.
+    #lookups = 0;
 
     #problems = new ProblemChecker((path, severity) => this.fileTree.setProblem(path, severity));
 
@@ -148,14 +152,19 @@ export class Workspace {
 
             file = this.#find(path);
             if (!file) {
-                file = new OpenFile(path, name, contents,
-                    (changed) => this.#fileChanged(changed), () => this.#fileEdited(file),
-                    (symbol, line, column) => this.#findUsages(file, symbol, line, column));
+                file = new OpenFile(path, name, contents, {
+                    onModified: (changed) => this.#fileChanged(changed),
+                    onEdited: () => this.#fileEdited(file),
+                    onMoved: (from, to) => this.#trail.edited(file, from, to),
+                    onFindUsages: (symbol, line, column) => this.#findUsages(file, symbol, line, column),
+                    onGoToDefinition: (symbol, line, column) => this.#goToDefinition(file, symbol, line, column),
+                });
                 this.openFiles.push(file);
             }
         }
 
-        this.#trail.visit(file);
+        this.#leavePlace();
+        this.#trail.visit(file, !!place && !file.isAt(place.line, place.column, place.length));
         this.#show(file);
 
         if (place) {
@@ -180,7 +189,47 @@ export class Workspace {
     }
 
     #findUsages(file, symbol, line, column) {
+        this.#lookups++;
         this.usages.find(symbol, this.fileTree.path, () => this.#problems.findUsages(file, line, column));
+    }
+
+    // Opens where a symbol is defined, or lists the places if there are many.
+    async #goToDefinition(file, symbol, line, column) {
+        const lookup = ++this.#lookups;
+        const wanted = this.#wanted;
+        let found = null;
+        let error = null;
+
+        try {
+            found = await this.#problems.findDefinitions(file, line, column);
+        }
+        catch (e) {
+            error = e;
+        }
+
+        // The user has asked for something else, or gone elsewhere, meanwhile.
+        if (lookup !== this.#lookups || wanted !== this.#wanted || file !== this.#current) return;
+
+        if (error) {
+            this.#report(error);
+            return;
+        }
+
+        const places = found.files.flatMap(({ name, snippets }) =>
+            snippets.flatMap(({ matches }) => matches.map((match) => ({ name, match }))));
+
+        if (!places.length) {
+            this.toasts.addToast(`No definition of ${symbol} found`);
+        }
+        else if (places.length > 1) {
+            this.usages.show(`Definitions of ${symbol}`, found, this.fileTree.path);
+        }
+        else {
+            const [{ name, match }] = places;
+            // It is a whole path if it is outside the folder.
+            const path = name.startsWith('/') ? name : `${this.fileTree.path}/${name}`;
+            await this.open(path, split(name).name, match);
+        }
     }
 
     #closeUsages() {
@@ -188,22 +237,32 @@ export class Workspace {
         this.focus();
     }
 
-    // Shows the file viewed before this one.
+    // Shows where the user was before this, in this file or another.
     back() {
+        this.#leavePlace();
         this.#revisit(this.#trail.back());
     }
 
     forward() {
+        this.#leavePlace();
         this.#revisit(this.#trail.forward());
     }
 
-    #revisit(file) {
-        if (!file) return;
+    // Notes where the user is, to come back to.
+    #leavePlace() {
+        if (this.#current) {
+            this.#trail.leave(this.#current.place);
+        }
+    }
 
+    #revisit(step) {
+        if (!step) return;
+
+        const { file, place } = step;
         // Rather than any file that is still loading.
         this.#wanted = file.path;
         this.#show(file);
-        file.focus();
+        file.goToPlace(place);
     }
 
     #find(path) {

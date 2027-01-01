@@ -4,8 +4,8 @@ import { worstOf } from './problems.js';
 const CHECK_DELAY = 300;
 
 // Has the launcher's language servers look for problems in the open files, and
-// shows them there, and find where what is in them is used. There may be no server
-// for a file, and so none to show.
+// shows them there, and find where what is in them is used and defined. There may
+// be no server for a file, and so none to show.
 export class ProblemChecker {
 
     #folder = null;
@@ -57,16 +57,30 @@ export class ProblemChecker {
     }
 
     async #askWhatItFinds(file) {
-        file.canFindUsages = !!await this.#call('findsUsages', file.path);
+        const [usages, definitions] = await Promise.all([
+            this.#call('findsUsages', file.path),
+            this.#call('findsDefinitions', file.path),
+        ]);
+        file.canFindUsages = !!usages;
+        file.canFindDefinitions = !!definitions;
     }
 
     // Where what is at a line and column, from 0, of a file is used, as the
     // launcher gives it.
     findUsages(file, line, column) {
+        return this.#find('findUsages', file, line, column);
+    }
+
+    // The same, for where it is defined.
+    findDefinitions(file, line, column) {
+        return this.#find('findDefinitions', file, line, column);
+    }
+
+    #find(name, file, line, column) {
         // The place is in the text as it is now.
         this.#sendChange(this.#checks.get(file.path));
 
-        return app.api.call('findUsages', this.#folder, file.path, line, column);
+        return app.api.call(name, this.#folder, file.path, line, column);
     }
 
     // Checks a file once the user stops typing in it.

@@ -20,8 +20,8 @@ export function markMatches({ line, lines, matches }) {
     }).join('\n');
 }
 
-// Where a symbol in the code is used. It covers the file being edited until the
-// user chooses one, or closes it.
+// Where a symbol in the code is used, or defined if that is in many places. It
+// covers the file being edited until the user chooses one, or closes it.
 export class Usages {
 
     shown = false;
@@ -71,6 +71,15 @@ export class Usages {
             this.snippets.showFiles(result.files, folder, markMatches,
                 result.more && 'There are more usages than are shown');
         }
+    }
+
+    // Shows files that were found already, as findUsages gives them.
+    show(title, { files }, folder) {
+        this.#finds++;
+        this.title = title;
+        this.snippets.showFiles(files, folder, markMatches);
+        this.shown = true;
+        this.focus();
     }
 
     close() {

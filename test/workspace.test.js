@@ -84,6 +84,8 @@ describe('the workspace', () => {
             saveDocument: async () => { },
             findsUsages: async () => true,
             findUsages: async () => ({ files: [], more: false }),
+            findsDefinitions: async () => true,
+            findDefinitions: async () => ({ files: [], more: false }),
             stopServers: async () => { },
             nextProblems: () => {
                 const next = hold();
@@ -555,7 +557,7 @@ describe('the workspace', () => {
         });
     });
 
-    describe('finding usages', () => {
+    describe('finding usages and definitions', () => {
         const path = '/project/a.txt';
         let menu;
         let listeners;
@@ -603,7 +605,7 @@ describe('the workspace', () => {
 
         it('is in the menu of a symbol, with what WebKit has there', () => {
             expect(rightClick(1)).toBe(false);
-            expect(menu.data.sections).toEqual([['Find Usages'], ['Paste'], ['Select All']]);
+            expect(menu.data.sections).toEqual([['Go to Definition', 'Find Usages'], ['Paste'], ['Select All']]);
             expect(rightClick(0, 4)).toBe(false);
             expect(menu.data.sections[1]).toEqual(['Cut', 'Copy', 'Paste', 'Delete']);
         });
@@ -619,7 +621,11 @@ describe('the workspace', () => {
 
         it('leaves WebKit its menu if there is no symbol, or no server', () => {
             expect(rightClick(0, 7)).toBe(true);
+            opened.canFindDefinitions = false;
+            expect(rightClick(1)).toBe(false);
+            expect(menu.data.sections[0]).toEqual(['Find Usages']);
             opened.canFindUsages = false;
+            menu = null;
             expect(rightClick(1)).toBe(true);
             expect(menu).toBe(null);
         });
@@ -633,7 +639,7 @@ describe('the workspace', () => {
             source.value = 'my text';
             opened.source().events.input({}, source);
             rightClick(4);
-            choose([0, 0]);
+            choose([0, 1]);
             expect(workspace.usages.shown).toBe(true);
             expect(workspace.usages.title).toBe('Usages of text');
             await settle();
@@ -654,12 +660,105 @@ describe('the workspace', () => {
 
         it('goes back to the file when they are closed', async () => {
             rightClick(1);
-            choose([0, 0]);
+            choose([0, 1]);
             await settle();
             source.focused = false;
             workspace.usages.snippets.list().events.keydown({ key: 'Escape', preventDefault() { } });
             expect(workspace.usages.shown).toBe(false);
             expect(source.focused).toBe(true);
+        });
+
+        const definedAt = (...places) => {
+            api.findDefinitions = async () => ({
+                files: places.map(([name, line, column, length]) => ({
+                    name,
+                    snippets: [{ line, lines: [''], matches: [{ line, column, length, shownAt: column }] }],
+                })),
+                more: false,
+            });
+        };
+
+        const goToDefinition = async (start) => {
+            rightClick(start);
+            choose([0, 0]);
+            await settle();
+        };
+
+        const selection = () => [source.selectionStart, source.selectionEnd];
+
+        it('goes to a definition in the same file, and back to the symbol and forward', async () => {
+            definedAt(['a.txt', 1, 8, 7]);
+            source.scrollTop = 40;
+            opened.source().events.scroll({}, source);
+            await goToDefinition(1);
+            expect(callsOf('findDefinitions')).toEqual([['/project', path, 0, 0]]);
+            expect(selection()).toEqual([8, 15]);
+            expect(header.trail).toEqual([true, false]);
+
+            source.scrollTop = 90;
+            opened.source().events.scroll({}, source);
+            workspace.back();
+            expect([...selection(), source.scrollTop]).toEqual([1, 1, 40]);
+            expect(header.trail).toEqual([false, true]);
+
+            workspace.forward();
+            expect([...selection(), source.scrollTop]).toEqual([8, 15, 90]);
+        });
+
+        it('goes back to the symbol where editing has moved it', async () => {
+            definedAt(['a.txt', 1, 8, 7]);
+            await goToDefinition(6);
+            source.value = `new ${source.value}`;
+            opened.source().events.input({}, source);
+            workspace.back();
+            expect(selection()).toEqual([10, 10]);
+        });
+
+        it('goes to a definition in another file, even outside the folder, and back', async () => {
+            definedAt(['/usr/include/b.h', 1, 2, 3]);
+            await goToDefinition(6);
+            expect(shownFiles()).toEqual(['/usr/include/b.h']);
+            expect(header.shown).toEqual(['b.h', false]);
+
+            workspace.back();
+            expect(shownFiles()).toEqual([path]);
+            expect(selection()).toEqual([6, 6]);
+        });
+
+        it('makes no step of going to where the user is', async () => {
+            definedAt(['a.txt', 1, 0, 4]);
+            await goToDefinition(1);
+            expect(selection()).toEqual([0, 4]);
+            expect(header.trail).toEqual([false, false]);
+        });
+
+        it('lists the definitions if there are many', async () => {
+            definedAt(['a.txt', 1, 0, 4], ['b.txt', 1, 5, 2]);
+            await goToDefinition(1);
+            expect(workspace.usages.shown).toBe(true);
+            expect(workspace.usages.title).toBe('Definitions of text');
+            expect(shownFiles()).toEqual([path]);
+        });
+
+        it('says if there is no definition, or it could not be found', async () => {
+            await goToDefinition(1);
+            expect(toasts()).toEqual(['No definition of text found']);
+
+            workspace.toasts.dismissAll();
+            api.findDefinitions = async () => { throw new Error('It has gone'); };
+            await goToDefinition(1);
+            expect(toasts()).toEqual(['It has gone']);
+        });
+
+        it('stays where the user has gone if the definition comes late', async () => {
+            const slow = hold();
+            api.findDefinitions = () => slow.promise;
+            await goToDefinition(1);
+            await open('/project/b.txt');
+            slow.resolve({ files: [], more: false });
+            await settle();
+            expect(shownFiles()).toEqual(['/project/b.txt']);
+            expect(toasts()).toEqual([]);
         });
     });
 

@@ -6,7 +6,7 @@ import { serverFor } from './language-servers.js';
 import { usageSnippets } from './usages.js';
 
 // What language servers find wrong in the open files, and where what is in them
-// is used. `find` gives what starts a server, or null if there is none.
+// is used and defined. `find` gives what starts a server, or null if there is none.
 export function problemApi(find = findServer) {
     // A promise of the client for each server that a file has needed, or of null
     // if there is none.
@@ -54,6 +54,17 @@ export function problemApi(find = findServer) {
         const client = await clients.get(serverFor(GLib.path_get_basename(path))?.server);
 
         return client?.running ? client : null;
+    }
+
+    // The client for an open file, which has to be there.
+    async function openClientFor(path) {
+        const client = await clientFor(path);
+
+        if (!client?.has(path)) {
+            throw new Error('The language server has gone');
+        }
+
+        return client;
     }
 
     return {
@@ -106,15 +117,24 @@ export function problemApi(find = findServer) {
         // Where what is at a line and column, from 0, of an open file is used, as
         // usageSnippets gives it.
         async findUsages(folder, path, line, column) {
-            const client = await clientFor(path);
-
-            if (!client?.has(path)) {
-                throw new Error('The language server has gone');
-            }
-
+            const client = await openClientFor(path);
             const usages = await client.findUsages(path, { line, column });
 
             return usageSnippets(usages, folder, (used) => client.textOf(used));
+        },
+
+        // The same as findsUsages and findUsages, for where it is defined.
+        async findsDefinitions(path) {
+            const client = await clientFor(path);
+
+            return !!client?.has(path) && client.findsDefinitions();
+        },
+
+        async findDefinitions(folder, path, line, column) {
+            const client = await openClientFor(path);
+            const definitions = await client.findDefinitions(path, { line, column });
+
+            return usageSnippets(definitions, folder, (defining) => client.textOf(defining));
         },
 
         // Waits until there are problems to tell of, and then gives
