@@ -6,24 +6,27 @@ A language server client.
 Open the project in GNOME Builder and run it, or build the Flatpak:
 
 ```sh
-flatpak-builder --user --install --force-clean build-dir io.github.martinrixham.lsc.json
+flatpak-builder --user --install --install-deps-from=flathub --force-clean build-dir io.github.martinrixham.lsc.json
 flatpak run io.github.martinrixham.lsc
 ```
 
 To run it without Flatpak you need GJS, GTK 4, libadwaita and WebKitGTK 6.0, and
-Git for the file tree and the editor to show what has changed.
+Git for the file tree and the editor to show what has changed. To build it, you need
+Meson, Clang and LLD.
 It runs straight from the repository, with Prakriti from the `prakriti`
 submodule:
 
 ```sh
 git submodule update --init
 meson setup build
+meson compile -C build
 meson setup language-server/build language-server
 gjs -m src/main.js
 ```
 
-Meson downloads [Tree-sitter](https://tree-sitter.github.io/), a grammar for each
-language it colours by its syntax. The second `meson setup` downloads the
+Meson downloads the source of [Tree-sitter](https://tree-sitter.github.io/), and of a
+grammar for each language it colours by its syntax, and builds them for WebAssembly
+with Clang and LLD, which has `wasm-ld`. The second `meson setup` downloads the
 [language servers](#language-servers), without which it uses your own, or offers to
 download them.
 Without the grammars, and for Vala, Meson and desktop entries, which have none that

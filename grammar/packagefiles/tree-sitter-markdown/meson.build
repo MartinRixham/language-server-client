@@ -1,4 +1,7 @@
-project('tree-sitter-markdown', version: '0.26.6')
+project('tree-sitter-markdown', version: '0.5.4')
 
-grammar = files('package/tree-sitter-markdown.wasm', 'package/LICENSE')
+license = files('LICENSE')
+parsers = {
+  'markdown': files('tree-sitter-markdown/src/parser.c', 'tree-sitter-markdown/src/scanner.c'),
+}
 queries = []   # see src/frontend/queries

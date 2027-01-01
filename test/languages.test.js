@@ -1,30 +1,19 @@
-// Runs the real grammars, from where meson downloads them, over a little of each
+// Runs the real grammars, from where meson builds them, over a little of each
 // language. A query that does not suit its grammar would throw here.
 
 import GLib from 'gi://GLib';
 
 import { createHighlighter, grammarOf } from '../src/frontend/grammar.js';
-import * as runtime from '../src/frontend/tree-sitter/runtime/web-tree-sitter.js';
 
 const FRONTEND = GLib.filename_from_uri(GLib.uri_resolve_relative(import.meta.url, '../src/frontend', GLib.UriFlags.NONE))[0];
 
 const read = (file) => GLib.file_get_contents(`${FRONTEND}/${file}`)[1];
-const compile = (file) => new WebAssembly.Module(read(file));
-
-// GJS has no fetch, and does not finish WebAssembly's own promises.
-const ready = runtime.Parser.init({
-    locateFile: (file) => file,
-    instantiateWasm(imports, done) {
-        const module = compile('tree-sitter/runtime/web-tree-sitter.wasm');
-        done(new WebAssembly.Instance(module, imports), module);
-        return {};
-    },
-});
 
 const highlighters = new Map();
 
 function create(grammar) {
-    return createHighlighter(runtime, runtime.Language.loadSync(compile(grammar.parser)),
+    // GJS has no fetch, and does not finish WebAssembly's own promises.
+    return createHighlighter(new WebAssembly.Instance(new WebAssembly.Module(read(grammar.parser))),
         grammar.queries.map((file) => new TextDecoder().decode(read(file))));
 }
 
@@ -96,8 +85,7 @@ const SAMPLES = [
 ];
 
 for (const [name, text, expected] of SAMPLES) {
-    it(`colours ${name} by its grammar`, async () => {
-        await ready;
+    it(`colours ${name} by its grammar`, () => {
         const html = highlight(name, text);
         const found = parts(html);
         for (const part of expected) {
@@ -108,29 +96,25 @@ for (const [name, text, expected] of SAMPLES) {
     });
 }
 
-it('does not colour a name as a function when it is a variable', async () => {
-    await ready;
+it('does not colour a name as a function when it is a variable', () => {
     expect(highlight('a.rb', 'b = a')).toBe('b = a');
 });
 
-it('leaves code in a string in its own colours', async () => {
-    await ready;
+it('leaves code in a string in its own colours', () => {
     expect(highlight('a.cs', 'var a = $"a{b}c";')).toContain('</span>{b}<span');
     expect(highlight('a.kt', 'val a = "a${b}c"')).toContain('</span>${b}<span');
     expect(highlight('a.py', 'f"a{b}c"')).toContain('</span>{b}<span');
     expect(highlight('a.php', '<?php "a $b c";')).toContain('</span>$b<span');
 });
 
-it('colours a text that has changed as it would a new one', async () => {
-    await ready;
+it('colours a text that has changed as it would a new one', () => {
     const texts = ['let a = 1;\nf("é😀");\n', 'let a = 1;\n/* f("é😀");\n', 'let a = 1;\n/* f("é😀"); */\ng(2);\n', 'g(2);\n', ''];
     for (const text of texts) {
         expect(highlight('a.js', text)).toBe(create(grammarOf('a.js'))(text));
     }
 });
 
-it('colours part of a text as it is in the whole', async () => {
-    await ready;
+it('colours part of a text as it is in the whole', () => {
     const text = 'f(1);\nlet a = `b\nc${d}\ne`;\ng(2);\n';
     const from = text.indexOf('c${');
     expect(highlight('a.js', text, from, text.indexOf('g('))).toBe(

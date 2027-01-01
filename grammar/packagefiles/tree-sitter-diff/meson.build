@@ -1,4 +1,7 @@
-project('tree-sitter-diff', version: '0.26.8')
+project('tree-sitter-diff', version: '0.2.0')
 
-grammar = files('package/tree-sitter-diff.wasm', 'package/LICENSE')
+license = files('LICENSE')
+parsers = {
+  'diff': files('src/parser.c'),
+}
 queries = []   # see src/frontend/queries

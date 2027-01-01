@@ -1,4 +1,7 @@
-project('tree-sitter-php', version: '0.26.11')
+project('tree-sitter-php', version: '0.26.0')
 
-grammar = files('package/tree-sitter-php.wasm', 'package/LICENSE')
+license = files('LICENSE')
+parsers = {
+  'php': files('php/src/parser.c', 'php/src/scanner.c'),
+}
 queries = []   # see src/frontend/queries

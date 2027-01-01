@@ -1,4 +1,7 @@
 project('tree-sitter-css', version: '0.25.0')
 
-grammar = files('package/tree-sitter-css.wasm', 'package/LICENSE')
+license = files('package/LICENSE')
+parsers = {
+  'css': files('package/src/parser.c', 'package/src/scanner.c'),
+}
 queries = files('package/queries/highlights.scm')

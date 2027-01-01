@@ -1,5 +1,6 @@
 // The app in a real window, as main.js runs it, for the tests to drive. What the
-// user chooses in a dialog comes from the test, and there are no language servers.
+// user chooses in a dialog comes from the test, and there are no language servers, but
+// for those that the test has problemApi find.
 
 import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
@@ -33,10 +34,16 @@ export class TestWindow {
 
     #folder = null;
 
+    #problems;
+
     // The calls of the launcher that are under way, and when the last one ended.
     #calls = 0;
 
     #lastCall = 0;
+
+    constructor(...problems) {
+        this.#problems = problems.length ? problems : [async () => null];
+    }
 
     // Shows the window, without a folder.
     async open() {
@@ -50,7 +57,7 @@ export class TestWindow {
         const api = this.#counted({
             icon: iconApi(), string: stringApi(),
             ...fileApi((path) => watcher.watchDirectory(path)), ...watchApi(watcher), ...gitApi(), ...searchApi(),
-            ...sidebarApi(ID, GLib.get_user_runtime_dir()), ...problemApi(async () => null),
+            ...sidebarApi(ID, GLib.get_user_runtime_dir()), ...problemApi(...this.#problems),
             lastFolder: () => null,
             chooseFolder: () => this.#folder,
         });
@@ -67,6 +74,27 @@ export class TestWindow {
     close() {
         this.#window.view.terminate_web_process();
         this.#window.win.destroy();
+    }
+
+    // The heading of the dialog that is shown, or null if none is.
+    get question() {
+        return this.#window.win.visible_dialog?.heading ?? null;
+    }
+
+    // Answers it with the button that has this label.
+    answer(label) {
+        const find = (widget) => {
+            if (widget instanceof Gtk.Button && widget.label === label) return widget;
+
+            for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
+                const found = find(child);
+                if (found) return found;
+            }
+
+            return null;
+        };
+
+        find(this.#window.win.visible_dialog).emit('clicked');
     }
 
     // Opens a folder as the user would, and waits until all of it is shown.

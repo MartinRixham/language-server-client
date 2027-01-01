@@ -1,4 +1,7 @@
 project('tree-sitter-yaml', version: '0.7.1')
 
-grammar = files('package/tree-sitter-yaml.wasm', 'package/LICENSE')
+license = files('package/LICENSE')
+parsers = {
+  'yaml': files('package/src/parser.c', 'package/src/scanner.c'),
+}
 queries = files('package/queries/highlights.scm')

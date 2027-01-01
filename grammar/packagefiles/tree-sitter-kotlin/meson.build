@@ -1,4 +1,7 @@
 project('tree-sitter-kotlin', version: '1.1.0')
 
-grammar = files('package/tree-sitter-kotlin.wasm', 'package/LICENSE')
+license = files('package/LICENSE')
+parsers = {
+  'kotlin': files('package/src/parser.c', 'package/src/scanner.c'),
+}
 queries = []   # see src/frontend/queries

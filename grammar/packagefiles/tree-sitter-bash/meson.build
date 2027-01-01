@@ -1,4 +1,7 @@
 project('tree-sitter-bash', version: '0.25.1')
 
-grammar = files('package/tree-sitter-bash.wasm', 'package/LICENSE')
+license = files('package/LICENSE')
+parsers = {
+  'bash': files('package/src/parser.c', 'package/src/scanner.c'),
+}
 queries = files('package/queries/highlights.scm')

@@ -23,11 +23,11 @@ jobs:
         # gjs-tests has the Jasmine that runs the tests, and checkout needs git
         # to fetch the submodule. The integration tests run in a headless mutter,
         # on a session bus from dbus-daemon. PHP's server is confined by setpriv,
-        # from util-linux.
+        # from util-linux. Clang and lld build Tree-sitter for WebAssembly.
         run: >-
           dnf install -y --setopt=install_weak_deps=False
           git gjs gjs-tests meson ninja-build gtk4 libadwaita webkitgtk6.0
-          mutter dbus-daemon util-linux
+          mutter dbus-daemon util-linux clang lld
       - uses: actions/checkout@v7
         with:
           submodules: true

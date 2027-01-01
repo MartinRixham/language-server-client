@@ -1,4 +1,7 @@
 project('tree-sitter-rust', version: '0.24.0')
 
-grammar = files('package/tree-sitter-rust.wasm', 'package/LICENSE')
+license = files('package/LICENSE')
+parsers = {
+  'rust': files('package/src/parser.c', 'package/src/scanner.c'),
+}
 queries = files('package/queries/highlights.scm')

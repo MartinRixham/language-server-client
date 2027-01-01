@@ -34,6 +34,7 @@ import './sidebar.test.js';
 import './sidebar-edge.test.js';
 import './snippet-list.test.js';
 import './symbol.test.js';
+import './syntax.test.js';
 import './text-matches.test.js';
 import './tip.test.js';
 import './trail.test.js';

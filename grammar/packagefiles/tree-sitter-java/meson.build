@@ -1,4 +1,7 @@
 project('tree-sitter-java', version: '0.23.5')
 
-grammar = files('package/tree-sitter-java.wasm', 'package/LICENSE')
+license = files('package/LICENSE')
+parsers = {
+  'java': files('package/src/parser.c'),
+}
 queries = files('package/queries/highlights.scm')

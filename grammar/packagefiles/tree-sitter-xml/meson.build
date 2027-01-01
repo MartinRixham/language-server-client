@@ -1,4 +1,7 @@
-project('tree-sitter-xml', version: '0.26.7')
+project('tree-sitter-xml', version: '0.7.0')
 
-grammar = files('package/tree-sitter-xml.wasm', 'package/LICENSE')
+license = files('LICENSE')
+parsers = {
+  'xml': files('xml/src/parser.c', 'xml/src/scanner.c'),
+}
 queries = []   # see src/frontend/queries

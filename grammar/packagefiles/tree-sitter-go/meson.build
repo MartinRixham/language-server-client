@@ -1,4 +1,7 @@
 project('tree-sitter-go', version: '0.25.0')
 
-grammar = files('package/tree-sitter-go.wasm', 'package/LICENSE')
+license = files('package/LICENSE')
+parsers = {
+  'go': files('package/src/parser.c'),
+}
 queries = files('package/queries/highlights.scm')

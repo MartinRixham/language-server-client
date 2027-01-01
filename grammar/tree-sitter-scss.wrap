@@ -1,7 +1,6 @@
 [wrap-file]
-directory = tree-sitter-scss
-lead_directory_missing = true
-source_url = https://registry.npmjs.org/@lumis-sh/wasm-scss/-/wasm-scss-0.26.6.tgz
-source_filename = wasm-scss-0.26.6.tgz
-source_hash = d2241d02a0a3c3d5ee0de99738fc291580024d6787ae37014d52db02cb36b568
+directory = tree-sitter-scss-db0072fc9af1a2b488b646b4e6360e96541f495d
+source_url = https://github.com/simeonoff/tree-sitter-scss/archive/db0072fc9af1a2b488b646b4e6360e96541f495d.tar.gz
+source_filename = tree-sitter-scss-db0072fc9af1a2b488b646b4e6360e96541f495d.tar.gz
+source_hash = cdc222de46c3c7492378afe09f27834d678eb4601e68a42335da83157e4d1773
 patch_directory = tree-sitter-scss

@@ -1,7 +1,6 @@
 [wrap-file]
-directory = tree-sitter-make
-lead_directory_missing = true
-source_url = https://registry.npmjs.org/@lumis-sh/wasm-make/-/wasm-make-0.26.5.tgz
-source_filename = wasm-make-0.26.5.tgz
-source_hash = e72d5ededc378648297fa17133e937d925ad975dcaef3bf3b244cb02c46eb0bd
+directory = tree-sitter-make-5e9e8f8ff3387b0edcaa90f46ddf3629f4cfeb1d
+source_url = https://github.com/tree-sitter-grammars/tree-sitter-make/archive/5e9e8f8ff3387b0edcaa90f46ddf3629f4cfeb1d.tar.gz
+source_filename = tree-sitter-make-5e9e8f8ff3387b0edcaa90f46ddf3629f4cfeb1d.tar.gz
+source_hash = 4fbeedc40982964d357f79eb27de65065b561904de16d07b15ee155c67bfc85c
 patch_directory = tree-sitter-make

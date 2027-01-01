@@ -1,4 +1,7 @@
-project('tree-sitter-scss', version: '0.26.6')
+project('tree-sitter-scss', version: '0.2.0')
 
-grammar = files('package/tree-sitter-scss.wasm', 'package/LICENSE')
+license = files('LICENSE')
+parsers = {
+  'scss': files('src/parser.c', 'src/scanner.c'),
+}
 queries = []   # see src/frontend/queries

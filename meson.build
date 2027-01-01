@@ -1,6 +1,6 @@
 project('lsc',
   version: '0.1.0',
-  meson_version: '>= 1.0',
+  meson_version: '>= 1.4',
   subproject_dir: 'grammar',
 )
 
@@ -42,11 +42,11 @@ if import('fs').is_dir('language-server')
   install_data(wraps, install_dir: appdir / 'wraps')
 endif
 
-# Tree-sitter, which is downloaded: see grammar/*.wrap. In the source,
-# src/frontend/tree-sitter links to it.
+# Tree-sitter and its grammars, which are downloaded: see grammar/*.wrap. In the source,
+# src/frontend/tree-sitter links to the grammars' queries, and to what is built.
 tree_sitter_dir = appdir / 'frontend' / 'tree-sitter'
-install_data(subproject('web-tree-sitter').get_variable('runtime'),
-  install_dir: tree_sitter_dir / 'runtime')
+license_dir = datadir / 'licenses' / app_id
+parsers = {}
 foreach language : [
   'bash',
   'c',
@@ -77,9 +77,14 @@ foreach language : [
   'yaml',
 ]
   grammar = subproject('tree-sitter-' + language)
-  install_data(grammar.get_variable('grammar'), install_dir: tree_sitter_dir / language)
+  parsers += grammar.get_variable('parsers')
   install_data(grammar.get_variable('queries'), install_dir: tree_sitter_dir / language / 'queries')
+  install_data(grammar.get_variable('license'), install_dir: license_dir / 'tree-sitter-' + language)
 endforeach
+
+subdir('parser')
+install_data(tree_sitter.get_variable('license'), install_dir: license_dir / 'tree-sitter')
+install_data(tree_sitter.get_variable('library_license'), install_dir: license_dir / 'wasi-libc')
 
 wrapper = configure_file(
   input: 'data/lsc.in',
@@ -123,14 +128,16 @@ if minijasmine.found()
   mutter = find_program('mutter', required: get_option('integration_tests'))
   dbus_run_session = find_program('dbus-run-session', required: get_option('integration_tests'))
   if mutter.found() and dbus_run_session.found()
-    test('external-changes', find_program('sh'),
-      args: [files('prakriti/test/integration/run.sh'), minijasmine.full_path(),
-        files('test/integration/external-changes.test.js'), '-m'],
-      env: { 'GJS_DEBUG_OUTPUT': '/dev/null' },
-      protocol: 'tap',
-      suite: 'integration',
-      timeout: 60,
-    )
+    foreach name : ['external-changes', 'open-file']
+      test(name, find_program('sh'),
+        args: [files('prakriti/test/integration/run.sh'), minijasmine.full_path(),
+          files('test/integration' / name + '.test.js'), '-m'],
+        env: { 'GJS_DEBUG_OUTPUT': '/dev/null' },
+        protocol: 'tap',
+        suite: 'integration',
+        timeout: 60,
+      )
+    endforeach
   endif
 else
   warning('minijasmine not found, so there are no tests: install gjs-tests')

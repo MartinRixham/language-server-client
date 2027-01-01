@@ -1,4 +1,7 @@
-project('tree-sitter-make', version: '0.26.5')
+project('tree-sitter-make', version: '1.1.1')
 
-grammar = files('package/tree-sitter-make.wasm', 'package/LICENSE')
+license = files('LICENSE')
+parsers = {
+  'make': files('src/parser.c'),
+}
 queries = []   # see src/frontend/queries

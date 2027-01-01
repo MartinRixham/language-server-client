@@ -1,7 +1,6 @@
 [wrap-file]
-directory = tree-sitter-dockerfile
-lead_directory_missing = true
-source_url = https://registry.npmjs.org/@lumis-sh/wasm-dockerfile/-/wasm-dockerfile-0.26.7.tgz
-source_filename = wasm-dockerfile-0.26.7.tgz
-source_hash = 4bdf5c73eebce2875ed24e53f14fb62d0a3f23adb30a4e68882414cf10f408c4
+directory = tree-sitter-dockerfile-868e44ce378deb68aac902a9db68ff82d2299dd0
+source_url = https://github.com/camdencheek/tree-sitter-dockerfile/archive/868e44ce378deb68aac902a9db68ff82d2299dd0.tar.gz
+source_filename = tree-sitter-dockerfile-868e44ce378deb68aac902a9db68ff82d2299dd0.tar.gz
+source_hash = 57edd2a3973e3f9534a9512f0608b7ac4820fc77839a6105f03ff25507292c7c
 patch_directory = tree-sitter-dockerfile

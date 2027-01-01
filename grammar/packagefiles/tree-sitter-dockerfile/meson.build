@@ -1,4 +1,7 @@
-project('tree-sitter-dockerfile', version: '0.26.7')
+project('tree-sitter-dockerfile', version: '0.2.0')
 
-grammar = files('package/tree-sitter-dockerfile.wasm', 'package/LICENSE')
+license = files('LICENSE')
+parsers = {
+  'dockerfile': files('src/parser.c', 'src/scanner.c'),
+}
 queries = []   # see src/frontend/queries

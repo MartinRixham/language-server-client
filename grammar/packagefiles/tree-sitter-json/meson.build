@@ -1,4 +1,7 @@
 project('tree-sitter-json', version: '0.24.8')
 
-grammar = files('package/tree-sitter-json.wasm', 'package/LICENSE')
+license = files('package/LICENSE')
+parsers = {
+  'json': files('package/src/parser.c'),
+}
 queries = files('package/queries/highlights.scm')
