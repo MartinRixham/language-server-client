@@ -1,12 +1,16 @@
 import { Binding } from './lib/datum/Datum.js';
 import { loadTemplate } from './lib/files.js';
 
+import { ServerOffer } from './server-offer.js';
+
 // The open files, of which one at most is shown, or a hint if none is.
 export class Editor {
 
     openFiles = [];
 
     hint = 'Open a folder to start editing';
+
+    serverOffer = new ServerOffer();
 
     #current = null;
 
@@ -44,6 +48,11 @@ export class Editor {
 
     // Shows one of the open files in place of any other.
     show(file) {
+        // It is for the file before, unless this is the same.
+        if (file !== this.#current) {
+            this.serverOffer.hide();
+        }
+
         if (this.#current) {
             this.#current.shown = false;
         }
@@ -62,6 +71,7 @@ export class Editor {
         }
 
         this.#current = null;
+        this.serverOffer.hide();
         this.openFiles.splice(0, this.openFiles.length);
         this.hint = 'Choose a file to edit';
     }

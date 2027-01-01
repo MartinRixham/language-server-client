@@ -18,7 +18,7 @@ const C_LIBRARIES = [
 ];
 
 // The language servers, and the files each is for. `downloaded` is where the
-// app has its copy, if it can download one, which the user is told of by its `name`,
+// app has its copy, if it can download one, which the user is offered by its `name`,
 // and `tools` where others are that it runs, by the environment variable that tells it.
 // A `command` that has none is the user's own, which may not be installed: gopls is not published as a program.
 // Nor is clangd for Arm, so there it is the user's own too.
@@ -173,17 +173,20 @@ const SERVERS = [
     },
     {
         // Not .kts, which is mostly for Gradle, and it knows nothing of what that has.
+        name: 'Kotlin',
         command: ['kotlin-lsp', '--stdio'],
         languages: { kt: 'kotlin' },
         container: kotlinContainer,
         sources: kotlinSources,
     },
     {
+        name: 'Scala',
         command: ['metals'],
         languages: { scala: 'scala', sc: 'scala' },
         container: scalaContainer,
     },
     {
+        name: 'Ruby',
         command: ['ruby-lsp'],
         ownCommand: rubyCommand,
         // Some of these are the whole of a file's name.

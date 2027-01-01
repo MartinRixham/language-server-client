@@ -276,47 +276,86 @@ describe('finding problems', () => {
         expect((await problemsOf(1)).length).toBe(1);
     });
 
-    describe('asking to download a server', () => {
-        let given;
+    describe('offering to download a server', () => {
+        const python = '/project/a.py';
         let agreed;
-        const consent = { isGiven: () => given, give: () => { given = true; } };
+        let contain;
+
+        const open = (opened, mayOffer = true) => api.openDocument('/project', opened, 1, '', mayOffer);
 
         beforeEach(() => {
-            given = false;
             agreed = [];
+            contain = async () => null;
             api = problemApi(async (server, folder, get) => {
                 await get();
                 return null;
-            }, async () => null, {
-                consent,
-                get: async (server, user) => { agreed.push(await user.agrees()); },
+            }, (...args) => contain(...args), {
+                get: async (server, user) => {
+                    const answer = await user.agrees();
+                    agreed.push([server.name, answer]);
+
+                    return answer;
+                },
             });
         });
 
-        it('is done once for all, and again if the page did not answer', async () => {
-            const opened = [api.openDocument('/project', path, 1, ''), api.openDocument('/project', '/project/a.py', 1, '')];
-            expect(await api.nextQuestion()).toEqual({ language: 'C and C++' });
-            expect(await api.nextQuestion()).toEqual({ language: 'C and C++' });
-            api.answerQuestion(true);
-            await Promise.all(opened);
-            expect(agreed).toEqual([true, true]);
-            expect(given).toBe(true);
+        afterEach(() => api.stopServers());
+
+        it('is done for each language, until the user answers', async () => {
+            const opened = [open(path), open(python)];
+            expect(await api.serverOffer(path)).toBe('C and C++');
+            expect(await api.serverOffer(python)).toBe('Python');
+            expect(await api.serverOffer('/project/b.c')).toBe('C and C++');
+
+            api.answerServerOffer(python, true);
+            await opened[1];
+            expect(agreed).toEqual([['Python', true]]);
+            expect(await api.serverOffer(python)).toBe(null);
+            expect(await api.serverOffer(path)).toBe('C and C++');
         });
 
-        it('is not done again once the user has said no', async () => {
-            const opened = api.openDocument('/project', path, 1, '');
-            await api.nextQuestion();
-            api.answerQuestion(false);
+        it('is done again once the user goes to such a file, if they declined', async () => {
+            const opened = open(path);
+            await api.serverOffer(path);
+            api.answerServerOffer(path, false);
             await opened;
-            await api.openDocument('/project', '/project/a.py', 1, '');
-            expect(agreed).toEqual([false, false]);
-            expect(given).toBe(false);
+            expect(await api.serverOffer(path)).toBe(null);
+
+            // It was only refreshed.
+            await open(path, false);
+            expect(await api.serverOffer(path)).toBe(null);
+
+            open('/project/b.c');
+            expect(await api.serverOffer('/project/b.c')).toBe('C and C++');
         });
 
-        it('is not done if they have agreed before', async () => {
-            given = true;
-            await api.openDocument('/project', path, 1, '');
-            expect(agreed).toEqual([true]);
+        it('is not done if nothing is missing, or there is no server', async () => {
+            api = problemApi(async () => null, async () => null);
+            open(path);
+            expect(await api.serverOffer(path)).toBe(null);
+            expect(await api.serverOffer('/project/a.txt')).toBe(null);
+        });
+
+        it('is done once for a server and its container', async () => {
+            const answers = [];
+            contain = async (server, folder, tell, get, agrees) => {
+                answers.push(await get(), await agrees());
+                return null;
+            };
+            const opened = open('/project/a.rs');
+            expect(await api.serverOffer('/project/a.rs')).toBe('Rust');
+            api.answerServerOffer('/project/a.rs', true);
+            await opened;
+            expect(answers).toEqual([true, true]);
+        });
+
+        it('ends once the folder is closed', async () => {
+            const opened = open(path);
+            await api.serverOffer(path);
+            api.stopServers();
+            await opened;
+            expect(agreed).toEqual([['C and C++', false]]);
+            expect(await api.serverOffer(path)).toBe(null);
         });
     });
 

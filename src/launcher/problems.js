@@ -5,17 +5,15 @@ import { containServer } from './container.js';
 import { download, findServer } from './find-server.js';
 import { LanguageClient } from './language-client.js';
 import { serverFor } from './language-servers.js';
+import { Offer } from './offer.js';
 import { projectIn } from './project.js';
 import { usageSnippets } from './usages.js';
 
 // What language servers find wrong in the open files, and where what is in them
 // is used and defined, and its type. `find` gives what starts a server, or null if there is none,
 // and `contain` what starts it in a container, as containServer does. Both can `get`
-// one that has to be downloaded, once the user has given their `consent`, which
-// is kept as downloadConsent does.
-export function problemApi(find = findServer, contain = containServer, {
-    consent = { isGiven: () => false, give() { } }, get = download,
-} = {}) {
+// one that has to be downloaded, if the user accepts the offer of it.
+export function problemApi(find = findServer, contain = containServer, { get = download } = {}) {
     // A promise of the client for each server that a file has needed, or of null
     // if there is none.
     let clients = new Map();
@@ -43,30 +41,12 @@ export function problemApi(find = findServer, contain = containServer, {
         deliver = null;
     }
 
-    // What to ask the user, until they answer: { language, answer }, and what gives the
-    // page that.
-    let question = null;
-    let deliverQuestion = null;
+    // What the user is offered to download for each server that was started.
+    const offers = new Map();
 
-    // A promise of what they said. They are not asked twice, until the app is next run.
-    let answered = null;
-
-    function stopWaitingForQuestion() {
-        deliverQuestion?.();
-        deliverQuestion = null;
-    }
-
-    // Whether the user agrees to download servers, where the first is for `language`.
-    async function agrees(language) {
-        if (consent.isGiven()) return true;
-
-        answered ??= new Promise((answer) => {
-            question = { language, answer };
-            stopWaitingForQuestion();
-        });
-
-        return answered;
-    }
+    // The servers that are not there as the user declined one, or it failed to download.
+    // They are offered again.
+    const unmet = new Set();
 
     function tell(path, version, problems) {
         news.set(path, { path, version, problems });
@@ -83,16 +63,24 @@ export function problemApi(find = findServer, contain = containServer, {
             }
         };
 
+        const offer = new Offer(server.name);
+        offers.set(server, offer);
+        const agrees = () => offer.agrees();
+
         // Both may want it, and the user is to be told only once if it cannot be had.
         let got;
-        const getOnce = () => (got ??= get(server, { agrees: () => agrees(server.name), tell: notify }));
+        const getOnce = () => (got ??= get(server, { agrees, tell: notify }));
 
         try {
-            const contained = await contain(server, folder, notify, getOnce);
+            const contained = await contain(server, folder, notify, getOnce, agrees);
             const argv = contained?.argv ?? await find(server, folder, getOnce);
             const project = contained?.guess && server.project ? { ...server.project, names: [] } : server.project;
             const { options, file } = contained?.options ? contained
                 : argv ? await projectIn(folder, project) : {};
+
+            if (!argv && offer.wasMade && current === clients) {
+                unmet.add(server);
+            }
 
             // It may have been for a folder that is no longer open.
             if (!argv || current !== clients) return null;
@@ -123,6 +111,9 @@ export function problemApi(find = findServer, contain = containServer, {
             logError(e, `Starting ${server.command[0]}`);
             return null;
         }
+        finally {
+            offer.answer(false);
+        }
     }
 
     const isMade = (path) => path.startsWith(`${SOURCES}/`);
@@ -152,11 +143,16 @@ export function problemApi(find = findServer, contain = containServer, {
         // for problems in it. The text is as the user has it, which may not be
         // saved, and the version is any number that goes up when it changes. If it
         // is open already, looks again, as other files may have changed.
-        async openDocument(folder, path, version, text) {
+        // If the user has just gone to it, and `mayOffer` is given, its server is
+        // offered again if it is not there as they declined it before.
+        async openDocument(folder, path, version, text, mayOffer = false) {
             const found = serverFor(GLib.path_get_basename(path));
             if (!found) return;
 
-            if (!isMade(path) && !clients.has(found.server)) {
+            const isWanted = !clients.has(found.server) || (mayOffer && unmet.has(found.server));
+
+            if (!isMade(path) && isWanted) {
+                unmet.delete(found.server);
                 clients.set(found.server, start(found.server, folder, path));
             }
 
@@ -268,26 +264,17 @@ export function problemApi(find = findServer, contain = containServer, {
             return found;
         },
 
-        // Waits until there is something to ask the user, and then gives { language }, of
-        // the first server to be downloaded if they agree. Null if the page asks again.
-        async nextQuestion() {
-            stopWaitingForQuestion();
+        // The name of the language that a server is to be downloaded for, if the user is to
+        // be asked that for an open file, or null. Waits until that is known.
+        async serverOffer(path) {
+            const offer = isMade(path) ? null : offers.get(serverFor(GLib.path_get_basename(path))?.server);
 
-            if (!question) {
-                await new Promise((resolve) => { deliverQuestion = resolve; });
-            }
-
-            return question && { language: question.language };
+            return await offer?.pending() ?? null;
         },
 
-        // Gives the answer to that, which is whether they do.
-        answerQuestion(agreed) {
-            if (agreed) {
-                consent.give();
-            }
-
-            question?.answer(agreed);
-            question = null;
+        // Gives the answer to that, which is whether they agree.
+        answerServerOffer(path, agreed) {
+            offers.get(serverFor(GLib.path_get_basename(path))?.server)?.answer(agreed);
         },
 
         // Closes every document, and stops the servers.
@@ -297,6 +284,9 @@ export function problemApi(find = findServer, contain = containServer, {
             makers.clear();
             news.clear();
             notices = [];
+            unmet.clear();
+            offers.forEach((offer) => offer.answer(false));
+            offers.clear();
 
             for (const client of stopping.values()) {
                 client.then((started) => started?.stop());

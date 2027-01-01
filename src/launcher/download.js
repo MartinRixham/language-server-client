@@ -250,36 +250,3 @@ export class Downloader {
         }
     }
 }
-
-const GROUP = 'servers';
-
-// Whether the user has agreed to download servers, which is kept between runs beside
-// Prakriti's window state, in $XDG_STATE_HOME/<id>.
-export function downloadConsent(id, stateDirectory = GLib.get_user_state_dir()) {
-    const statePath = join(stateDirectory, id, 'servers.ini');
-
-    return {
-        isGiven() {
-            const state = new GLib.KeyFile();
-            try {
-                state.load_from_file(statePath, GLib.KeyFileFlags.NONE);
-                return state.get_boolean(GROUP, 'download');
-            }
-            catch {
-                return false;
-            }
-        },
-
-        give() {
-            const state = new GLib.KeyFile();
-            state.set_boolean(GROUP, 'download', true);
-            try {
-                GLib.mkdir_with_parents(GLib.path_get_dirname(statePath), 0o700);
-                state.save_to_file(statePath);
-            }
-            catch (e) {
-                logError(e, `Saving ${statePath}`);
-            }
-        },
-    };
-}

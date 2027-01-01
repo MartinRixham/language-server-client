@@ -1,5 +1,4 @@
 import { worstOf } from './problems.js';
-import { askToDownload } from './questions.js';
 
 // How long the user must stop typing for before a file is checked again.
 const CHECK_DELAY = 300;
@@ -43,13 +42,13 @@ export class ProblemChecker {
             this.#listening = true;
             this.#listen();
             this.#listenForNotices();
-            this.#listenForQuestions();
         }
     }
 
     // Checks a file, for the first time or because others may have changed. Does
-    // nothing if no folder is open, as a server needs one to look in.
-    check(file) {
+    // nothing if no folder is open, as a server needs one to look in. If the user has
+    // just gone to it, `mayOffer` has its server offered again if they declined it.
+    check(file, mayOffer = false) {
         if (this.#folder === null) return;
 
         const check = this.#checks.get(file.path);
@@ -62,7 +61,7 @@ export class ProblemChecker {
         }
 
         const { version, contents } = this.#checks.get(file.path);
-        this.#call('openDocument', this.#folder, file.path, version, contents);
+        this.#call('openDocument', this.#folder, file.path, version, contents, mayOffer);
         this.#askWhatItFinds(file);
     }
 
@@ -75,6 +74,16 @@ export class ProblemChecker {
         file.canFindUsages = !!usages;
         file.canFindDefinitions = !!definitions;
         file.canFindTypes = !!types;
+    }
+
+    // The name of the language that the user is to be offered a server for, for a file
+    // that is checked, or null. Waits until that is known.
+    serverOffer(file) {
+        return this.#call('serverOffer', file.path);
+    }
+
+    answerServerOffer(file, agreed) {
+        return this.#call('answerServerOffer', file.path, agreed);
     }
 
     // Where what is at a line and column, from 0, of a file is used, as the
@@ -157,15 +166,6 @@ export class ProblemChecker {
             if (!notices) break;
 
             notices.forEach((notice) => this.#onNotice(notice));
-        }
-    }
-
-    async #listenForQuestions() {
-        for (;;) {
-            const question = await this.#call('nextQuestion');
-            if (!question) break;
-
-            await this.#call('answerQuestion', await askToDownload(question.language));
         }
     }
 

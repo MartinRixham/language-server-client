@@ -200,8 +200,9 @@ async function importWithServer(container, places, folder) {
 // without what the project says. Null if there is no need.
 //
 // It is all downloaded the first time, and `tell` is called with what the user is
-// to know of that. `get` downloads the server itself, if the app can.
-export async function containServer(server, folder, tell, get) {
+// to know of that. `get` downloads the server itself, if the app can, and `agrees` gives
+// a promise of whether the user agrees to download the rest.
+export async function containServer(server, folder, tell, get, agrees) {
     const { container } = server;
     if (!container) return null;
 
@@ -246,6 +247,8 @@ export async function containServer(server, folder, tell, get) {
 
     if (isNew) {
         if (isMetered()) return cannot(`${name} has not been downloaded, as this connection is metered`);
+
+        if (!await agrees()) return { guess: true };
 
         tell(`Downloading ${name}, to understand the code…`);
 

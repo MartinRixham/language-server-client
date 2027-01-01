@@ -2,7 +2,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import Soup from 'gi://Soup?version=3.0';
 
-import { Downloader, downloadConsent } from '../src/launcher/download.js';
+import { Downloader } from '../src/launcher/download.js';
 import { outputOf } from '../src/launcher/process.js';
 import { removeTree } from './remove-tree.js';
 
@@ -151,17 +151,4 @@ source_hash = ${hash ?? sum}
         expect(await downloader.get({ command: ['gopls'] }, user)).toBe(false);
         expect(agrees).not.toHaveBeenCalled();
     });
-});
-
-it('agreeing to download servers is remembered', () => {
-    const state = GLib.dir_make_tmp('lsc-test-XXXXXX');
-
-    try {
-        expect(downloadConsent('id', state).isGiven()).toBe(false);
-        downloadConsent('id', state).give();
-        expect(downloadConsent('id', state).isGiven()).toBe(true);
-    }
-    finally {
-        removeTree(Gio.File.new_for_path(state));
-    }
 });

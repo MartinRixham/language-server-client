@@ -59,9 +59,10 @@ Errors and warnings are underlined in the code as you type, with what is wrong i
 a tooltip, and so are the names of the files that have them, once opened, and of the
 directories those are in. They come from [language servers](https://microsoft.github.io/language-server-protocol/).
 It uses your own, if it is in your `PATH` and works. Otherwise it downloads most of
-them, for x86-64 and 64-bit Arm, each the first time that you open a file that needs
-it, with the [Node.js](https://nodejs.org/) that some need, and GCC's libatomic for
-that, as not every system has it. It asks you before the first, and downloads none if
+them, for x86-64 and 64-bit Arm, each the first time that you open a file that needs it
+and choose Install in the bar below the code, with the [Node.js](https://nodejs.org/)
+that some need, and GCC's libatomic for that, as not every system has it. If you choose
+Cancel, it offers again the next time that you open such a file. It downloads none if
 the connection is metered. They are checked against the SHA-256 that is in `servers`,
 and kept in `lsc/servers` in your cache directory.
 

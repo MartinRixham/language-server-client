@@ -104,6 +104,27 @@
     color: var(--view-fg);
 }
 
+.editor { display: flex; flex-direction: column; height: 100%; }
+.pages { position: relative; flex: 1; min-height: 0; }
+
+.server-offer {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 6px 6px 14px;
+    border-top: 1px solid var(--border);
+    background: var(--window-bg);
+    color: var(--window-fg);
+}
+.server-offer[hidden] { display: none; }
+.server-offer > .text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .message {
     position: absolute;
     inset: 0;

@@ -359,8 +359,27 @@ export class Workspace {
     #show(file) {
         this.editor.show(file);
         file.refreshStatus();
-        this.#problems.check(file);
+        this.#problems.check(file, true);
+        this.#offerServer(file);
         this.#showCurrent();
+    }
+
+    // Offers to download the language server for the file that is shown, if it has to be.
+    async #offerServer(file) {
+        const language = await this.#problems.serverOffer(file);
+
+        // The user may have gone elsewhere meanwhile.
+        if (file !== this.editor.current) return;
+
+        if (language) {
+            this.editor.serverOffer.show(language, (agreed) => {
+                this.#problems.answerServerOffer(file, agreed);
+                this.editor.focus();
+            });
+        }
+        else {
+            this.editor.serverOffer.hide();
+        }
     }
 
     // Shows the editor, and which file is in it, if any, in the tree and header.

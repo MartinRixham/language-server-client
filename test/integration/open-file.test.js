@@ -1,5 +1,5 @@
 // What the window does with a file that is opened: colours it, by a grammar that the
-// page has to load, and asks the user of a language server that has to be downloaded.
+// page has to load, and offers a language server that has to be downloaded.
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
@@ -38,12 +38,23 @@ describe('integration/open-file', () => {
         await expectWithin(SOON, async () => (await coloured()).includes('property:b'), true);
     });
 
-    it('asks before a language server is downloaded', async () => {
+    it('offers a language server in a bar below the code', async () => {
         // It is under way until the user answers, so there is no waiting for it.
         window.evaluate(`[...document.querySelectorAll('.tree-row')]
             .find((row) => row.querySelector('.name')?.textContent === 'a.scss').click()`);
-        await expectWithin(SOON, async () => window.question, 'Download Language Servers?');
-        window.answer('_Download');
+        const offer = () => window.evaluate(`(() => {
+            const bar = document.querySelector('.server-offer');
+            const { bottom, height } = bar.getBoundingClientRect();
+            const page = document.querySelector('.page:not([hidden])').getBoundingClientRect();
+
+            return bar.hidden ? null : [bar.querySelector('.text').textContent, bottom === innerHeight,
+                height > 0 && page.bottom === innerHeight - height];
+        })()`);
+        await expectWithin(SOON, offer,
+            ['Install the CSS language server to find problems and definitions?', true, true]);
+        await window.evaluate(`[...document.querySelectorAll('.server-offer button')]
+            .find((button) => button.textContent.trim() === 'Install').click()`);
+        await expectWithin(SOON, offer, null);
         await expectWithin(SOON, async () => agreed, [true]);
         await expectWithin(SOON, async () => (await coloured()).includes('property:color'), true);
     });

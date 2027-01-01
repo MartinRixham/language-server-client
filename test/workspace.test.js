@@ -122,6 +122,7 @@ describe('the workspace', () => {
             findsTypes: async () => true,
             findType: async () => 'let text: <T>',
             stopServers: async () => { },
+            serverOffer: async () => null,
             nextProblems: () => {
                 const next = hold();
                 tell = next.resolve;
@@ -193,21 +194,58 @@ describe('the workspace', () => {
         });
     });
 
-    it('asks whether to download language servers, and gives the answer', async () => {
-        const asked = [{ language: 'Python' }, { language: 'PHP' }];
-        const replies = ['download', 'cancel'];
-        const given = [];
-        const last = hold();
-        api.nextQuestion = async () => asked.shift() ?? null;
-        api.answerQuestion = (agreed) => {
-            given.push(agreed);
-            if (given.length === 2) last.resolve();
-        };
-        answer = async () => replies.shift();
-        await workspace.restore();
-        await last.promise;
-        expect(questions[0].body).toContain('Python');
-        expect(given).toEqual([true, false]);
+    describe('offering to download a language server', () => {
+        const offered = () => workspace.editor.serverOffer.language;
+
+        beforeEach(async () => {
+            api.serverOffer = async (path) => (path.endsWith('a.txt') ? 'Text' : null);
+            api.answerServerOffer = async () => { };
+            await workspace.restore();
+            await open('/project/a.txt');
+            await settle();
+        });
+
+        it('is done for the file that is shown', async () => {
+            expect(offered()).toBe('Text');
+            await open('/project/b.txt');
+            expect(offered()).toBe('');
+            await open('/project/a.txt');
+            await settle();
+            expect(offered()).toBe('Text');
+            expect(questions).toEqual([]);
+        });
+
+        for (const [button, agreed] of [['install', true], ['cancel', false]]) {
+            it(`ends with ${button}, until such a file is opened again`, async () => {
+                workspace.editor.serverOffer[button].activate();
+                expect(offered()).toBe('');
+                expect(callsOf('answerServerOffer')).toEqual([['/project/a.txt', agreed]]);
+
+                // The window getting the focus is not that.
+                await workspace.refresh();
+                expect(offered()).toBe('');
+                expect(callsOf('openDocument').map((args) => args.at(-1))).toEqual([true, false]);
+                await open('/project/a.txt');
+                await settle();
+                expect(offered()).toBe('Text');
+            });
+        }
+
+        it('is not done once the user has gone elsewhere', async () => {
+            const held = hold();
+            api.serverOffer = (path) => (path.endsWith('a.txt') ? held.promise : null);
+            await open('/project/b.txt');
+            await open('/project/a.txt');
+            await open('/project/b.txt');
+            held.resolve('Text');
+            await settle();
+            expect(offered()).toBe('');
+        });
+
+        it('ends with the folder', async () => {
+            await workspace.chooseFolder();
+            expect(offered()).toBe('');
+        });
     });
 
     it('keeps the selection and scroll position of a file taken off the page and put back', async () => {
@@ -632,7 +670,7 @@ describe('the workspace', () => {
         });
 
         it('are underlined, and in a tooltip', async () => {
-            expect(callsOf('openDocument')).toEqual([['/project', path, 1, 'text of /project/a.txt\n']]);
+            expect(callsOf('openDocument')).toEqual([['/project', path, 1, 'text of /project/a.txt\n', true]]);
             tell([{ path, version: 1, problems: [problem] }, { path: '/project/other', version: 1, problems: [] }]);
             await settle();
             expect(html()).toBe(`${marked('text')} of /project/a.txt\n`);

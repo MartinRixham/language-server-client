@@ -31,23 +31,3 @@ export async function askToRevert(name) {
 
     return answer === 'revert';
 }
-
-// Whether the user agrees to download language servers, of which the first is for a
-// language.
-export async function askToDownload(language) {
-    const answer = await app.dialogs.alert({
-        heading: 'Download Language Servers?',
-        body: `To find problems and definitions in ${language}, a program is needed that understands it. `
-            + 'It is made by others, and runs on your computer.\n\n'
-            + 'If you agree, those for other languages are downloaded too, once you open a file that needs one. '
-            + 'Otherwise, you are asked again the next time you start the app.',
-        responses: [
-            { id: 'cancel', label: '_Not Now' },
-            { id: 'download', label: '_Download', appearance: 'suggested' },
-        ],
-        defaultResponse: 'download',
-        closeResponse: 'cancel',
-    });
-
-    return answer === 'download';
-}
