@@ -2,7 +2,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
 import { outputOf } from '../src/launcher/find-server.js';
-import { enclosing, isolate } from '../src/launcher/isolate.js';
+import { enclosing, isolate, keptIn } from '../src/launcher/isolate.js';
 import { removeTree } from './remove-tree.js';
 
 describe('an isolated program', () => {
@@ -112,6 +112,27 @@ describe('an isolated program', () => {
         expect(await run(`echo b > ${home}/code/a`, [], { network: true })).toBe(null);
         expect(await run(`cat ${home}/.ssh/key`, [], { network: true })).toBe(null);
         expect(await run('ls /run/user', [], { network: true })).toBe(null);
+    });
+
+    it('keeps things in a project, but not where a link in it leads', async () => {
+        const keeps = { beside: ['db', 'build/db'], at: '.cache/mine' };
+        const kept = (folder) => keptIn(`${home}/${folder}`, keeps, home);
+        write('code/.git/a');
+        write('code/src/a');
+        expect(kept('code/src')).toEqual([]);
+        write('db');
+        expect(kept('code/src')).toEqual([]);
+        write('code/build/db');
+        expect(kept('code/src')).toEqual([`${home}/code/.cache/mine`]);
+        Gio.File.new_for_path(`${home}/code/.cache`).make_symbolic_link('../.ssh', null);
+        expect(kept('code')).toEqual([]);
+
+        if (await run('true') !== null) {
+            write('code/src/db');
+            const options = { writes: kept('code/src') };
+            expect(await run(`echo b > ${home}/code/src/.cache/mine/a`, [`${home}/code`], options)).toBe('');
+            expect(await run(`echo b > ${home}/code/src/a`, [`${home}/code`], options)).toBe(null);
+        }
     });
 
     it('is shown all of the repository or package that a folder is in', () => {

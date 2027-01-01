@@ -2,7 +2,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
 import { cacheOf } from './cache.js';
-import { enclosing, isolate } from './isolate.js';
+import { enclosing, isolate, keptIn } from './isolate.js';
 
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async');
 
@@ -97,15 +97,18 @@ async function ownCommand({ bundled, own: { version, atLeast, command } }, folde
     return onHost(command({ server, built }));
 }
 
-// Has the app's own copy of a server run isolated, if it is to be and the system can do
-// that. Some do not let a program make a sandbox, or have no Bubblewrap.
-async function isolated({ isolated: options }, argv, servers, folder) {
+// Has a server run isolated, if it is to be and the system can do that. Some do not let a
+// program make a sandbox, or have no Bubblewrap. `reads` is where the server is, if it
+// may be hidden, and `trial` is a command that fails if it cannot be run in there.
+async function isolated({ isolated: options }, argv, folder, { reads = [], trial = ['true'] }) {
     if (!options || !folder) return argv;
 
-    const reads = [servers, enclosing(folder)];
-    const works = await outputOf(onHost(isolate(['true'], reads, options))) !== null;
+    const { writes = [], keeps } = options;
+    const seen = [...reads, enclosing(folder)];
+    const all = { ...options, writes: [...writes, ...(keeps ? keptIn(folder, keeps) : [])] };
+    const works = await outputOf(onHost(isolate(trial, seen, all))) !== null;
 
-    return works ? isolate(argv, reads, options) : argv;
+    return works ? isolate(argv, seen, all) : argv;
 }
 
 // What starts a server for a folder: the app's own copy, or else the user's. Null if
@@ -122,14 +125,17 @@ export async function findServer(server, folder) {
     ];
 
     if (bundled) {
-        return onHost(await isolated(server, bundled, sandboxed ? hostPath(SERVERS) : SERVERS, folder));
+        return onHost(await isolated(server, bundled, folder, { reads: [sandboxed ? hostPath(SERVERS) : SERVERS] }));
     }
 
-    if (!sandboxed) {
-        return own(GLib.find_program_in_path(program));
-    }
+    const path = sandboxed
+        ? await outputOf([...ON_HOST, 'sh', '-c', 'command -v "$1"', 'sh', program])
+        : GLib.find_program_in_path(program);
+    const command = own(path);
+    if (!command) return null;
 
-    const command = own(await outputOf([...ON_HOST, 'sh', '-c', 'command -v "$1"', 'sh', program]));
-
-    return command && [...ON_HOST, ...command];
+    // The user's own can be anywhere, and need things that are hidden.
+    return onHost(server.isolated?.ownToo
+        ? await isolated(server, command, folder, { trial: [path, '--version'] })
+        : command);
 }

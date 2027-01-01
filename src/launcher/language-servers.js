@@ -11,6 +11,12 @@ const PYTHONS = [
     '.local/share/hatch/env', '.local/share/pdm/venvs', '.cache/pypoetry/virtualenvs',
 ];
 
+// Where libraries and compilers for C can be in the home, by Conan, PlatformIO and so on.
+const C_LIBRARIES = [
+    '.local/include', '.local/lib', '.conan/data', '.conan2/p', '.cache/CPM', '.conda/envs',
+    '.platformio/packages', '.platformio/lib', '.espressif/tools', '.arduino15/packages',
+];
+
 // The language servers, and the files each is for. `bundled` is where the copy is
 // that comes with the app, if one does, and `tools` where others are that it runs,
 // by the environment variable that tells it. A `command` that has none is the
@@ -20,7 +26,7 @@ const PYTHONS = [
 // Opening a folder should not run what is in it, so none is here that does by
 // default, unless its options stop it, or it is `confined`, which has the system
 // stop it from running any other program, or `isolated`, which has the options of
-// isolate.js.
+// isolate.js, what it `keeps` in a project, and if the user's own is to be `ownToo`.
 //
 // Some know only the open files, and what those import, unless there is a file in
 // the folder that says what else is in the project. `project` is what to tell the
@@ -100,6 +106,13 @@ const SERVERS = [
     {
         command: ['clangd'],
         bundled: 'clangd-{arch}/bin/clangd',
+        isolated: {
+            ownToo: true,
+            sees: ['.config/clangd', ...C_LIBRARIES],
+            // Its index, which takes long to make: of a project in that, and of the rest here.
+            writes: ['.cache/clangd'],
+            keeps: { beside: ['compile_commands.json', 'build/compile_commands.json'], at: '.cache/clangd' },
+        },
         languages: { c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hh: 'cpp', hpp: 'cpp', hxx: 'cpp' },
         project: {
             names: ['compile_commands.json', 'build/compile_commands.json', 'compile_flags.txt', '.clangd'],
