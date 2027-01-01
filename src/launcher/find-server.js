@@ -99,13 +99,13 @@ async function ownCommand({ bundled, own: { version, atLeast, command } }, folde
 
 // Has the app's own copy of a server run isolated, if it is to be and the system can do
 // that. Some do not let a program make a sandbox, or have no Bubblewrap.
-async function isolated({ isolated: isWanted }, argv, servers, folder) {
-    if (!isWanted || !folder) return argv;
+async function isolated({ isolated: options }, argv, servers, folder) {
+    if (!options || !folder) return argv;
 
     const reads = [servers, enclosing(folder)];
-    const works = await outputOf(onHost(isolate(['true'], reads))) !== null;
+    const works = await outputOf(onHost(isolate(['true'], reads, options))) !== null;
 
-    return works ? isolate(argv, reads) : argv;
+    return works ? isolate(argv, reads, options) : argv;
 }
 
 // What starts a server for a folder: the app's own copy, or else the user's. Null if

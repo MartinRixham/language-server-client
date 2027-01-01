@@ -84,9 +84,13 @@ what is in it, so it can miss some errors, except in a container. Likewise, `lua
 to load a project's plugins, and PHPantom, which would run a project's own PHPStan
 and the like, is kept by Landlock from running any other program.
 
-TypeScript's is also run in a sandbox, if you have Bubblewrap and your system lets it
-make one. In there it can change nothing, has no network, and cannot see what is hidden
-in your home, such as `~/.ssh`, unless that is where the project is.
+The servers for TypeScript, JSON, CSS, Shell, Lua, PHP and Python are also run in a
+sandbox, if you have Bubblewrap and your system lets it make one. In there they can
+change nothing, have no network, and cannot see what is hidden in your home, such as
+`~/.ssh`, unless that is where the project is. But JSON's has the network, as a file can
+say that its schema is on the web, Lua's can write in a cache of its own, PHP's can read
+its settings in `~/.config/phpantom_lsp`, and Python's can read where Python and its
+packages usually are, such as `~/.local/lib` and `~/.pyenv`.
 
 If you open a Rust file in a project that has a `Cargo.toml`, and have no Cargo,
 `rust-analyzer` runs in a container, if you have [Podman](https://podman.io/). The

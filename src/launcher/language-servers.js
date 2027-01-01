@@ -3,6 +3,14 @@ import { kotlinContainer, kotlinSources } from './kotlin.js';
 import { rubyCommand, rubyContainer, rubyOptions } from './ruby.js';
 import { scalaContainer } from './scala.js';
 
+// Where Python and its packages can be in the home, by pip, pyenv, uv, Conda and so on.
+// Only these of what some of them keep, as they can have passwords in the rest.
+const PYTHONS = [
+    '.local/bin', '.local/lib', '.pyenv', '.asdf/installs', '.asdf/shims', '.local/share/mise/installs',
+    '.local/share/uv/python', '.conda/envs', '.virtualenvs', '.venvs', '.local/share/virtualenvs',
+    '.local/share/hatch/env', '.local/share/pdm/venvs', '.cache/pypoetry/virtualenvs',
+];
+
 // The language servers, and the files each is for. `bundled` is where the copy is
 // that comes with the app, if one does, and `tools` where others are that it runs,
 // by the environment variable that tells it. A `command` that has none is the
@@ -11,7 +19,8 @@ import { scalaContainer } from './scala.js';
 //
 // Opening a folder should not run what is in it, so none is here that does by
 // default, unless its options stop it, or it is `confined`, which has the system
-// stop it from running any other program, or `isolated`: see isolate.js.
+// stop it from running any other program, or `isolated`, which has the options of
+// isolate.js.
 //
 // Some know only the open files, and what those import, unless there is a file in
 // the folder that says what else is in the project. `project` is what to tell the
@@ -102,7 +111,7 @@ const SERVERS = [
         // TypeScript has a server of its own from version 7.
         command: ['tsc', '--lsp', '--stdio'],
         bundled: 'typescript-{arch}/lib/tsc',
-        isolated: true,
+        isolated: {},
         languages: {
             js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascriptreact',
             ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'typescriptreact',
@@ -115,6 +124,7 @@ const SERVERS = [
     {
         command: ['pyright-langserver', '--stdio'],
         bundled: 'pyright/langserver.index.js',
+        isolated: { sees: PYTHONS },
         languages: { py: 'python', pyi: 'python' },
     },
     {
@@ -172,17 +182,21 @@ const SERVERS = [
     {
         command: ['bash-language-server', 'start'],
         bundled: 'bash-language-server/node_modules/bash-language-server/out/cli.js',
+        isolated: {},
         tools: { SHELLCHECK_PATH: 'shellcheck-{arch}/shellcheck' },
         languages: { sh: 'shellscript', bash: 'shellscript' },
     },
     {
         command: ['vscode-json-language-server', '--stdio'],
         bundled: 'vscode-json/jsonServerMain.js',
+        // A file can say that its schema is on the web.
+        isolated: { network: true },
         languages: { json: 'json', jsonc: 'jsonc' },
     },
     {
         command: ['vscode-css-language-server', '--stdio'],
         bundled: 'vscode-css/cssServerMain.js',
+        isolated: {},
         languages: { css: 'css', scss: 'scss' },
     },
     {
@@ -193,6 +207,8 @@ const SERVERS = [
             '--metapath=~/.cache/lsc/lua-language-server/meta',
         ],
         bundled: 'lua-language-server-{arch}/bin/lua-language-server',
+        // What it writes has where Lua's own functions are defined, to go to.
+        isolated: { writes: ['.cache/lsc/lua-language-server'] },
         languages: { lua: 'lua' },
         // The project's settings can name plugins, which this stops.
         options: { workspaceTrusted: false },
@@ -200,6 +216,7 @@ const SERVERS = [
     {
         command: ['phpantom_lsp'],
         bundled: 'phpantom-{arch}/phpantom_lsp',
+        isolated: { sees: ['.config/phpantom_lsp'] },
         languages: { php: 'php' },
         // It runs the project's own PHPStan and others, or any command that the
         // project's settings give for them, and has no option not to.
