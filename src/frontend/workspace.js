@@ -238,6 +238,7 @@ export class Workspace {
                     onMoved: (from, to) => this.#trail.edited(file, from, to),
                     onFindUsages: (symbol, line, column) => this.#findUsages(file, symbol, line, column),
                     onGoToDefinition: (symbol, line, column) => this.#goToDefinition(file, symbol, line, column),
+                    findType: (line, column) => this.#problems.findType(file, line, column),
                 });
                 this.editor.add(file);
             }

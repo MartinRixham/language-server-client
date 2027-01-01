@@ -1,6 +1,7 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
+import { typeIn } from './hover.js';
 import { encodeMessage, MessageReader } from './message-reader.js';
 
 Gio._promisify(Gio.InputStream.prototype, 'read_bytes_async');
@@ -32,6 +33,8 @@ const CAPABILITIES = {
         diagnostic: { relatedInformation: true },
         references: {},
         definition: {},
+        // As code is marked in it.
+        hover: { contentFormat: ['markdown'] },
     },
     workspace: {
         workspaceFolders: true,
@@ -294,6 +297,19 @@ export class LanguageClient {
         )))).filter((location) => location.path !== null);
     }
 
+    // Whether the server can tell of types, once it has started.
+    async findsTypes() {
+        return !!(await this.#capabilities).hoverProvider;
+    }
+
+    // The type of what is at a place in an open file, or how it is declared, as code.
+    // Null if the server has none for it.
+    async findType(path, place) {
+        const result = await this.#ask('textDocument/hover', path, place);
+
+        return typeIn(result?.contents);
+    }
+
     #isSource(uri) {
         return !!this.#sources?.schemes.some((scheme) => uri.startsWith(`${scheme}:`));
     }
@@ -328,7 +344,18 @@ export class LanguageClient {
         return path;
     }
 
-    async #find(method, path, { line, column }, params = {}) {
+    // The places that the server answers with.
+    async #find(method, path, place, params) {
+        const result = await this.#ask(method, path, place, params);
+
+        // One alone may not be in an array.
+        return [result ?? []].flat()
+            .map(locationOf)
+            .map((location) => ({ ...location, path: this.#pathOf(location.uri) }));
+    }
+
+    // What the server answers of a place in an open file.
+    async #ask(method, path, { line, column }, params = {}) {
         await this.#ready;
 
         for (let tries = 0; ; tries++) {
@@ -347,10 +374,7 @@ export class LanguageClient {
                 throw new Error(error.message);
             }
 
-            // One alone may not be in an array.
-            return [result ?? []].flat()
-                .map(locationOf)
-                .map((location) => ({ ...location, path: this.#pathOf(location.uri) }));
+            return result;
         }
     }
 

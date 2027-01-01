@@ -68,6 +68,9 @@ the code, and choose Go to Definition or Find Usages. The menu has those once th
 server for the file has started, if it can. Back (Alt+Left) then returns to where
 you were, even in the same file.
 
+Rest the pointer on a symbol to see its type, or how it is declared, if the server
+can tell, above anything that is wrong there.
+
 For JavaScript and TypeScript, a `tsconfig.json` or `jsconfig.json` says which files
 to look in. If the folder has neither, and nor does any that it is in, all of it is
 looked in, except for `node_modules`, `build`, `dist` and hidden directories.

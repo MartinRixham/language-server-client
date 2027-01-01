@@ -9,7 +9,7 @@ import { projectIn } from './project.js';
 import { usageSnippets } from './usages.js';
 
 // What language servers find wrong in the open files, and where what is in them
-// is used and defined. `find` gives what starts a server, or null if there is none,
+// is used and defined, and its type. `find` gives what starts a server, or null if there is none,
 // and `contain` what starts it in a container, as containServer does.
 export function problemApi(find = findServer, contain = containServer) {
     // A promise of the client for each server that a file has needed, or of null
@@ -187,6 +187,19 @@ export function problemApi(find = findServer, contain = containServer) {
             }
 
             return usageSnippets(definitions, folder, (defining) => client.textOf(defining));
+        },
+
+        // The same, for its type, which is code, or null if it has none.
+        async findsTypes(path) {
+            const client = await clientFor(path);
+
+            return !!client?.has(path) && client.findsTypes();
+        },
+
+        async findType(path, line, column) {
+            const client = await openClientFor(path);
+
+            return client.findType(path, { line, column });
         },
 
         // Waits until there are problems to tell of, and then gives

@@ -63,7 +63,7 @@ const take = (uri, version, text) => {
 const handlers = {
     'fake/text': ({ uri }) => ({ result: `bad ${uri}` }),
     initialize: () => ({ result: { capabilities: mode === 'pull' ? {
-        diagnosticProvider: {}, referencesProvider: true, definitionProvider: true,
+        diagnosticProvider: {}, referencesProvider: true, definitionProvider: true, hoverProvider: {},
     } : {} } }),
     initialized: () => {
         send({ id: 'config', method: 'workspace/configuration', params: { items: mode === 'moved' ? [{ section: 'fake' }] : [{}, {}] } });
@@ -127,6 +127,9 @@ const handlers = {
             [{ targetUri: uri, targetRange: { start: { line: 0, character: 0 }, end: range.end }, targetSelectionRange: range }],
         ][line] };
     },
+    'textDocument/hover': ({ position: { line, character } }) => ({
+        result: line ? null : { contents: { kind: 'markdown', value: `\`\`\`c\nint at${character}\n\`\`\`\nDocs.` } },
+    }),
     shutdown: () => ({ result: null }),
     exit: () => System.exit(0),
 };

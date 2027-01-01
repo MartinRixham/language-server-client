@@ -4,8 +4,8 @@ import { worstOf } from './problems.js';
 const CHECK_DELAY = 300;
 
 // Has the launcher's language servers look for problems in the open files, and
-// shows them there, and find where what is in them is used and defined. There may
-// be no server for a file, and so none to show.
+// shows them there, and find where what is in them is used and defined, and its type.
+// There may be no server for a file, and so none to show.
 export class ProblemChecker {
 
     #folder = null;
@@ -65,12 +65,14 @@ export class ProblemChecker {
     }
 
     async #askWhatItFinds(file) {
-        const [usages, definitions] = await Promise.all([
+        const [usages, definitions, types] = await Promise.all([
             this.#call('findsUsages', file.path),
             this.#call('findsDefinitions', file.path),
+            this.#call('findsTypes', file.path),
         ]);
         file.canFindUsages = !!usages;
         file.canFindDefinitions = !!definitions;
+        file.canFindTypes = !!types;
     }
 
     // Where what is at a line and column, from 0, of a file is used, as the
@@ -82,6 +84,13 @@ export class ProblemChecker {
     // The same, for where it is defined.
     findDefinitions(file, line, column) {
         return this.#find('findDefinitions', file, line, column);
+    }
+
+    // The type of what is there, as code, or null if it has none or that fails.
+    findType(file, line, column) {
+        this.#sendChange(this.#checks.get(file.path));
+
+        return this.#call('findType', file.path, line, column);
     }
 
     #find(name, file, line, column) {

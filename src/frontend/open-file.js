@@ -9,11 +9,16 @@ import { History } from './history.js';
 import { detectIndent, indentAt, indentLines, unindentLines } from './indent.js';
 import { LineStatus, normalise, statusHtml } from './line-status.js';
 import { moveProblems, placeProblems, problemsHtml } from './problems.js';
-import { symbolAt } from './symbol.js';
+import { namesIn, symbolAt } from './symbol.js';
+import { contains, Tip } from './tip.js';
 import { linesInView, linesToDraw } from './visible-lines.js';
 
 // Colouring a longer file at every key press would be slow.
 const MAX_HIGHLIGHTED = 100_000;
+
+// Looking for what is under the pointer in more than this would be slow too, as in a
+// file that is all on one line.
+const MAX_MEASURED = 20_000;
 
 // A file being edited. Its text is in a textarea, whose own characters are
 // transparent, over a copy of them in colour. Each file has a textarea to
@@ -33,6 +38,9 @@ export class OpenFile {
 
     // Whether it can find where that is defined.
     canFindDefinitions = false;
+
+    // Whether it can find the type of that.
+    canFindTypes = false;
 
     // Without the newline that ends the last line, which would look like another
     // line. As in Vim, saving puts it back, or adds it if there was none.
@@ -59,6 +67,7 @@ export class OpenFile {
 
     // Notices when the page is shown, or has room for more lines.
     #resizes = new ResizeObserver(() => {
+        this.#tip.hide();
         this.#restoreScroll();
         this.#drawNewLines();
     });
@@ -72,6 +81,8 @@ export class OpenFile {
     #onFindUsages;
 
     #onGoToDefinition;
+
+    #tip;
 
     #saving = Promise.resolve();
 
@@ -119,9 +130,10 @@ export class OpenFile {
     // onMoved(from, to) whenever anything does, with the text before and after.
     // onFindUsages(symbol, line, column) and onGoToDefinition, with the same, are
     // called when the user asks where the symbol at that place, counted from 0, is
-    // used or defined.
+    // used or defined. findType(line, column) gives a promise of the type of what is
+    // there, as code, or of null.
     constructor(path, name, { text, etag },
-        { onModified, onEdited, onMoved, onFindUsages, onGoToDefinition }) {
+        { onModified, onEdited, onMoved, onFindUsages, onGoToDefinition, findType }) {
         this.path = path;
         this.name = name;
         this.#setSaved(text);
@@ -135,6 +147,11 @@ export class OpenFile {
         this.#onMoved = onMoved;
         this.#onFindUsages = onFindUsages;
         this.#onGoToDefinition = onGoToDefinition;
+        this.#tip = new Tip(
+            (x, y) => this.#lookAt(x, y),
+            ({ line, column }) => findType(line, column),
+            (type) => highlight(type, language),
+        );
     }
 
     // The text as saving would write it, but for how its lines end.
@@ -146,6 +163,7 @@ export class OpenFile {
     // Shows the problems that a language server found in `contents`, as they were
     // then.
     showProblems(problems, contents) {
+        this.#tip.hide();
         const text = normalise(contents);
         this.#problems = moveProblems(placeProblems(problems, text), text, this.#text);
 
@@ -411,6 +429,8 @@ export class OpenFile {
             },
             compositionend() { this.#composing = false; },
             scroll(_, element) {
+                this.#tip.hide();
+
                 if (this.shown) {
                     this.#scroll = [element.scrollLeft, element.scrollTop];
                 }
@@ -420,16 +440,16 @@ export class OpenFile {
                 page.style.setProperty('--scroll-y', `${-element.scrollTop}px`);
                 this.#drawNewLines();
             },
-            keydown(event, element) { this.#keyDown(event, element); },
+            keydown(event, element) {
+                this.#tip.hide();
+                this.#keyDown(event, element);
+            },
+            mousedown() { this.#tip.hide(); },
+            mouseleave() { this.#tip.hide(); },
             contextmenu(event, element) { this.#openMenu(event, element); },
-            // The text covers the underlines, so they get no events, or tooltips,
-            // of their own.
+            // The text covers the underlines, so they get no events of their own.
             mousemove(event, element) {
-                const title = this.#problemsAt(event).map(({ message }) => message).join('\n\n');
-
-                if (title !== element.title) {
-                    element.title = title;
-                }
+                this.#tip.pointAt(event, element.closest('.page').querySelector('.tip'));
             },
         },
     });
@@ -471,6 +491,7 @@ export class OpenFile {
     }
 
     #setText(text) {
+        this.#tip.hide();
         const before = this.#text;
         this.#problems = moveProblems(this.#problems, before, text);
         this.#text = text;
@@ -544,13 +565,62 @@ export class OpenFile {
         return '\n'.repeat(first) + draw(from, to);
     }
 
-    // Those under the pointer.
-    #problemsAt({ clientX: x, clientY: y }) {
-        const marks = this.#source.closest('.page').querySelectorAll('.problems > [data-problems]');
-        const mark = [...marks].find((element) => [...element.getClientRects()].some((rect) =>
-            x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom));
+    // What is at a point in the window, for the tip.
+    #lookAt(x, y) {
+        const { problems, area } = this.#problemsAt(x, y);
+        const symbol = this.canFindTypes && !this.#composing ? this.#symbolUnder(x, y) : null;
 
-        return mark ? mark.dataset.problems.split(' ').map((index) => this.#problems[index]) : [];
+        return { problems, symbol, areas: [area, symbol?.area].filter(Boolean) };
+    }
+
+    // What is wrong there, and the `area` of the code that it is wrong with, if any is.
+    #problemsAt(x, y) {
+        const marks = this.#source.closest('.page').querySelectorAll('.problems > [data-problems]');
+
+        for (const mark of marks) {
+            const area = [...mark.getClientRects()].find((rect) => contains(rect, x, y));
+
+            if (area) {
+                const problems = mark.dataset.problems.split(' ').map((index) => this.#problems[index]);
+
+                return { problems, area };
+            }
+        }
+
+        return { problems: [], area: null };
+    }
+
+    // The symbol at a point in the window, as symbolAt gives it, with the `area` that it
+    // takes up there, or null if there is none. The textarea cannot say where its text
+    // is, so this looks in a copy.
+    #symbolUnder(x, y) {
+        const [first, end] = this.#linesInView();
+        const code = this.#lines.slice(first, end).join('\n');
+        if (!code || code.length > MAX_MEASURED) return null;
+
+        const copy = this.#source.closest('.page').querySelector('.measure');
+        copy.textContent = '\n'.repeat(first) + code;
+        const range = document.createRange();
+
+        try {
+            for (const { 0: { length }, index } of namesIn(code, this.name)) {
+                range.setStart(copy.firstChild, first + index);
+                range.setEnd(copy.firstChild, first + index + length);
+                const area = range.getBoundingClientRect();
+
+                if (contains(area, x, y)) {
+                    const start = lengthOf(this.#lines.slice(0, first)) + index;
+                    const symbol = symbolAt(this.#text, start, start, this.name);
+
+                    return symbol && { ...symbol, area };
+                }
+            }
+        }
+        finally {
+            copy.textContent = '';
+        }
+
+        return null;
     }
 
     // Draws again if any line now in view is not drawn.

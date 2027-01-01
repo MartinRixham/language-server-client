@@ -119,6 +119,8 @@ describe('the workspace', () => {
             findUsages: async () => ({ files: [], more: false }),
             findsDefinitions: async () => true,
             findDefinitions: async () => ({ files: [], more: false }),
+            findsTypes: async () => true,
+            findType: async () => 'let text: <T>',
             stopServers: async () => { },
             nextProblems: () => {
                 const next = hold();
@@ -623,10 +625,21 @@ describe('the workspace', () => {
                 dataset: { problems: '0' },
                 getClientRects: () => [{ left: 10, right: 20, top: 10, bottom: 20 }],
             }];
-            opened.source().events.mousemove({ clientX: 15, clientY: 15 }, source);
-            expect(source.title).toBe('No such thing');
-            opened.source().events.mousemove({ clientX: 25, clientY: 15 }, source);
-            expect(source.title).toBe('');
+            opened.canFindTypes = false;
+            const tip = source.closest().querySelector('.tip');
+            tip.parentElement = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) };
+            jasmine.clock().install();
+
+            try {
+                opened.source().events.mousemove({ clientX: 15, clientY: 15, buttons: 0 }, source);
+                jasmine.clock().tick(1000);
+                expect([tip.hidden, tip.innerHTML]).toEqual([false, '<div class="problem" data-severity="error">No such thing</div>']);
+                opened.source().events.mousemove({ clientX: 25, clientY: 15, buttons: 0 }, source);
+                expect(tip.hidden).toBe(true);
+            }
+            finally {
+                jasmine.clock().uninstall();
+            }
 
             tell([{ path, version: 1, problems: [] }]);
             await settle();
@@ -718,6 +731,39 @@ describe('the workspace', () => {
             delete globalThis.document;
             delete window.webkit;
             delete window.addEventListener;
+        });
+
+        it('has its type shown where the pointer rests, for the text as it is', async () => {
+            // Each character is 10 wide, and each line 20 high.
+            document.createRange = () => ({
+                setStart(node, offset) { this.start = offset; },
+                setEnd(node, offset) { this.end = offset; },
+                getBoundingClientRect() { return { left: this.start * 10, right: this.end * 10, top: 0, bottom: 20 }; },
+            });
+            source.value = 'my text';
+            opened.source().events.input({}, source);
+            const tip = source.closest().querySelector('.tip');
+            Object.assign(tip, { offsetWidth: 50, offsetHeight: 20, parentElement: {
+                getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+            } });
+            tip.hidden = true;
+            jasmine.clock().install();
+
+            try {
+                opened.source().events.mousemove({ clientX: 45, clientY: 5, buttons: 0 }, source);
+                jasmine.clock().tick(1000);
+            }
+            finally {
+                jasmine.clock().uninstall();
+            }
+
+            await settle();
+            expect(callsOf('changeDocument').at(-1)).toEqual([path, 2, 'my text\n']);
+            expect(callsOf('findType')).toEqual([[path, 0, 3]]);
+            expect(tip.hidden).toBe(false);
+            expect(tip.innerHTML).toBe('<pre class="declaration">let text: &lt;T&gt;</pre>');
+            opened.source().events.keydown({ key: 'a' }, source);
+            expect(tip.hidden).toBe(true);
         });
 
         it('is in the menu of a symbol, with what WebKit has there', () => {

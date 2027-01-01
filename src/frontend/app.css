@@ -175,7 +175,7 @@
 }
 
 .code { position: relative; flex: 1; min-width: 0; overflow: hidden; }
-.page :is(.colours, .problems) {
+.page :is(.colours, .problems, .measure) {
     position: absolute;
     top: 0;
     left: 0;
@@ -196,6 +196,37 @@
 .page.plain .source { -webkit-text-fill-color: currentColor; }
 .page .source:focus-visible { outline: none; }
 
+/* Has the code only while it is looked for where a symbol is. */
+.page .measure { visibility: hidden; }
+
+/* The type of the symbol under the pointer, and what is wrong there. */
+.page .tip {
+    box-sizing: border-box;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: max-content;
+    max-width: min(100%, 80ch);
+    overflow: hidden;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--window-bg);
+    box-shadow: 0 2px 6px var(--shade);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+.page .tip > .declaration { padding: 0; white-space: inherit; }
+.tip > .problem {
+    padding-left: 10px;
+    border-left: 3px solid var(--problem);
+}
+.tip > .problem[data-severity="error"] { --problem: var(--problem-error); }
+.tip > .problem[data-severity="warning"] { --problem: var(--problem-warning); }
+.tip > .problem[data-severity="info"] { --problem: var(--problem-info); }
+.tip > * + .problem { margin-top: 8px; }
+
 /* Only the lines under the text show. */
 .page .problems { color: transparent; }
 
@@ -215,15 +246,15 @@
     text-decoration-color: var(--problem-info);
 }
 
-.colours .comment { color: var(--code-comment); }
-.colours .string { color: var(--code-string); }
-.colours .number { color: var(--code-number); }
-.colours .keyword { color: var(--code-keyword); }
-.colours .function { color: var(--code-function); }
-.colours .type { color: var(--code-type); }
-.colours .property { color: var(--code-property); }
-.colours .added { color: var(--code-added); }
-.colours .removed { color: var(--code-removed); }
+:is(.colours, .declaration) .comment { color: var(--code-comment); }
+:is(.colours, .declaration) .string { color: var(--code-string); }
+:is(.colours, .declaration) .number { color: var(--code-number); }
+:is(.colours, .declaration) .keyword { color: var(--code-keyword); }
+:is(.colours, .declaration) .function { color: var(--code-function); }
+:is(.colours, .declaration) .type { color: var(--code-type); }
+:is(.colours, .declaration) .property { color: var(--code-property); }
+:is(.colours, .declaration) .added { color: var(--code-added); }
+:is(.colours, .declaration) .removed { color: var(--code-removed); }
 
 /* ---- Search -------------------------------------------------------------- */
 

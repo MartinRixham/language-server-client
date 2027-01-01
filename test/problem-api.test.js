@@ -329,6 +329,20 @@ describe('finding problems', () => {
         await expectAsync(api.findDefinitions('/project', '/project/a.txt', 0, 0)).toBeRejected();
     });
 
+    it('finds types, if the server can', async () => {
+        use('pull');
+        api.openDocument('/project', path, 1, 'bad\nbad\n');
+        expect(await api.findsTypes(path)).toBe(true);
+        expect(await api.findType(path, 0, 2)).toBe('int at2');
+        expect(await api.findType(path, 1, 0)).toBe(null);
+
+        use('push');
+        api.openDocument('/project', path, 1, 'bad');
+        expect(await api.findsTypes(path)).toBe(false);
+        expect(await api.findsTypes('/project/a.txt')).toBe(false);
+        await expectAsync(api.findType('/project/a.txt', 0, 0)).toBeRejected();
+    });
+
     describe('in a folder of JavaScript', () => {
         let root;
         let folder;
