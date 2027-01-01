@@ -11,7 +11,7 @@ import { scalaContainer } from './scala.js';
 //
 // Opening a folder should not run what is in it, so none is here that does by
 // default, unless its options stop it, or it is `confined`, which has the system
-// stop it from running any other program.
+// stop it from running any other program, or `isolated`: see isolate.js.
 //
 // Some know only the open files, and what those import, unless there is a file in
 // the folder that says what else is in the project. `project` is what to tell the
@@ -102,6 +102,7 @@ const SERVERS = [
         // TypeScript has a server of its own from version 7.
         command: ['tsc', '--lsp', '--stdio'],
         bundled: 'typescript-{arch}/lib/tsc',
+        isolated: true,
         languages: {
             js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascriptreact',
             ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'typescriptreact',

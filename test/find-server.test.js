@@ -37,6 +37,9 @@ describe('the servers that come with the app', () => {
         expect(command(server)).toBe(null);
         write('node-cpu/bin/node', 0o700);
         expect(command(server)).toEqual([`${directory}/node-cpu/bin/node`, `${directory}/x/x.js`, 'start']);
+        write('libatomic-cpu/libatomic.so.1', 0o700);
+        expect(command(server)).toEqual(['env', `LD_LIBRARY_PATH=${directory}/libatomic-cpu`,
+            `${directory}/node-cpu/bin/node`, `${directory}/x/x.js`, 'start']);
     });
 
     it('are told of their tools, and all by where they are to the host', () => {

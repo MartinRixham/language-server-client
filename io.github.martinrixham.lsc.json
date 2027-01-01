@@ -63,6 +63,20 @@
         },
         {
           "type": "file",
+          "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-ng-12.2.0-h607ecd0_19.tar.bz2",
+          "sha256": "0dd30553f6f38b011c9c81471a50f85e98a79e4dd672fdc1fc97904b54b5419b",
+          "dest": "subprojects/packagecache",
+          "only-arches": ["aarch64"]
+        },
+        {
+          "type": "file",
+          "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-ng-12.2.0-h65d4601_19.tar.bz2",
+          "sha256": "f3899c26824cee023f1e360bd0859b0e149e2b3e8b1668bc6dd04bfc70dcd659",
+          "dest": "subprojects/packagecache",
+          "only-arches": ["x86_64"]
+        },
+        {
+          "type": "file",
           "url": "https://github.com/LuaLS/lua-language-server/releases/download/3.19.4/lua-language-server-3.19.4-linux-arm64.tar.gz",
           "sha256": "daf2d6378fb77f33276918503e2bef365c68f5b53961e0a6a66ae22657340e6d",
           "dest": "subprojects/packagecache",

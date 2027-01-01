@@ -46,7 +46,8 @@ Errors and warnings are underlined in the code as you type, with what is wrong i
 a tooltip, and so are the names of the files that have them, once opened, and of the
 directories those are in. They come from [language servers](https://microsoft.github.io/language-server-protocol/),
 most of which are included, for x86-64 and 64-bit Arm. Meson downloads them, with
-the [Node.js](https://nodejs.org/) that some need.
+the [Node.js](https://nodejs.org/) that some need, and GCC's libatomic for that, as
+not every system has it.
 
 They also find where a symbol is defined, and where it is used: right-click it in
 the code, and choose Go to Definition or Find Usages. The menu has those once the
@@ -82,6 +83,10 @@ is told not to run build scripts or macros, as opening a folder should not run
 what is in it, so it can miss some errors, except in a container. Likewise, `lua-language-server` is told not
 to load a project's plugins, and PHPantom, which would run a project's own PHPStan
 and the like, is kept by Landlock from running any other program.
+
+TypeScript's is also run in a sandbox, if you have Bubblewrap and your system lets it
+make one. In there it can change nothing, has no network, and cannot see what is hidden
+in your home, such as `~/.ssh`, unless that is where the project is.
 
 If you open a Rust file in a project that has a `Cargo.toml`, and have no Cargo,
 `rust-analyzer` runs in a container, if you have [Podman](https://podman.io/). The

@@ -2,6 +2,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
 import { cacheOf } from './cache.js';
+import { enclosing, isolate } from './isolate.js';
 
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async');
 
@@ -59,6 +60,13 @@ export function bundledCommand({ command, bundled, tools = {}, confined }, direc
         .filter(([, path]) => runs(path))
         .map(([variable, path]) => `${variable}=${place(path)}`);
 
+    // Node needs this library, which not every system has.
+    const libraries = pathOf('libatomic-{arch}');
+
+    if (script && GLib.file_test(`${libraries}/libatomic.so.1`, GLib.FileTest.EXISTS)) {
+        variables.push(`LD_LIBRARY_PATH=${place(libraries)}`);
+    }
+
     return [
         ...(variables.length ? ['env', ...variables] : []),
         ...(confined ? confine(place(server)) : []),
@@ -89,6 +97,17 @@ async function ownCommand({ bundled, own: { version, atLeast, command } }, folde
     return onHost(command({ server, built }));
 }
 
+// Has the app's own copy of a server run isolated, if it is to be and the system can do
+// that. Some do not let a program make a sandbox, or have no Bubblewrap.
+async function isolated({ isolated: isWanted }, argv, servers, folder) {
+    if (!isWanted || !folder) return argv;
+
+    const reads = [servers, enclosing(folder)];
+    const works = await outputOf(onHost(isolate(['true'], reads))) !== null;
+
+    return works ? isolate(argv, reads) : argv;
+}
+
 // What starts a server for a folder: the app's own copy, or else the user's. Null if
 // there is neither.
 export async function findServer(server, folder) {
@@ -102,12 +121,12 @@ export async function findServer(server, folder) {
         ...(server.confined ? confine(path) : []), ...(server.ownCommand?.(path, folder) ?? [path]), ...args,
     ];
 
-    if (!sandboxed) {
-        return bundled ?? own(GLib.find_program_in_path(program));
+    if (bundled) {
+        return onHost(await isolated(server, bundled, sandboxed ? hostPath(SERVERS) : SERVERS, folder));
     }
 
-    if (bundled) {
-        return [...ON_HOST, ...bundled];
+    if (!sandboxed) {
+        return own(GLib.find_program_in_path(program));
     }
 
     const command = own(await outputOf([...ON_HOST, 'sh', '-c', 'command -v "$1"', 'sh', program]));
