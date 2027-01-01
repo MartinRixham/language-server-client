@@ -96,6 +96,7 @@ minijasmine = find_program('minijasmine',
 if minijasmine.found()
   test('unit', minijasmine,
     args: [files('test/run.js'), '-m'],
+    depends: parser_modules,
     # Otherwise it logs every step of GJS's own start to stderr.
     env: { 'GJS_DEBUG_OUTPUT': '/dev/null' },
     protocol: 'tap',
@@ -120,6 +121,7 @@ if minijasmine.found()
       test(name, find_program('sh'),
         args: [files('prakriti/test/integration/run.sh'), minijasmine.full_path(),
           files('test/integration' / name + '.test.js'), '-m'],
+        depends: parser_modules,
         env: { 'GJS_DEBUG_OUTPUT': '/dev/null' },
         protocol: 'tap',
         suite: 'integration',

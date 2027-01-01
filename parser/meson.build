@@ -26,8 +26,10 @@ endforeach
 link = ['-nostdlib', '-fuse-ld=' + wasm_ld.full_path(),
   '-Wl,--no-entry,--strip-all,--stack-first,-z,stack-size=1048576']
 
+# The tests depend on these, as meson test builds nothing else.
+parser_modules = []
 foreach name, sources : parsers
-  custom_target(
+  parser_modules += custom_target(
     input: [files('binding.c'), sources, objects],
     output: name + '.wasm',
     depend_files: 'scanner.h',
