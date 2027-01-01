@@ -34,9 +34,9 @@ describe('the workspace', () => {
 
     const row = (path) => [...workspace.fileTree.treeRows].find((found) => found.path === path);
 
-    const openFile = (path) => [...workspace.openFiles].find((found) => found.path === path);
+    const openFile = (path) => [...workspace.editor.openFiles].find((found) => found.path === path);
 
-    const shownFiles = () => [...workspace.openFiles].filter((found) => found.shown).map((found) => found.path);
+    const shownFiles = () => [...workspace.editor.openFiles].filter((found) => found.shown).map((found) => found.path);
 
     const toasts = () => [...workspace.toasts.shown].map((toast) => toast.title);
 
@@ -70,7 +70,6 @@ describe('the workspace', () => {
 
         api = {
             lastFolder: async () => project,
-            sidebarWidth: async () => null,
             chooseFolder: async () => other,
             gitStatus: async () => [],
             gitVersions: async () => null,
@@ -171,14 +170,14 @@ describe('the workspace', () => {
 
     describe('opening a folder', () => {
         it('asks for a folder until there is one, then for a file', async () => {
-            expect(workspace.message().text()).toBe('Open a folder to start editing');
-            expect(workspace.message().visible()).toBe(true);
+            expect(workspace.editor.message().text()).toBe('Open a folder to start editing');
+            expect(workspace.editor.message().visible()).toBe(true);
 
             await workspace.restore();
-            expect(workspace.message().text()).toBe('Choose a file to edit');
+            expect(workspace.editor.message().text()).toBe('Choose a file to edit');
 
             await open('/project/a.txt');
-            expect(workspace.message().visible()).toBe(false);
+            expect(workspace.editor.message().visible()).toBe(false);
         });
 
         it('restores the last folder', async () => {
@@ -200,8 +199,8 @@ describe('the workspace', () => {
             await workspace.chooseFolder();
 
             expect(workspace.fileTree.folder).toBe('other');
-            expect(workspace.openFiles.length).toBe(0);
-            expect(workspace.hint).toBe('Choose a file to edit');
+            expect(workspace.editor.openFiles.length).toBe(0);
+            expect(workspace.editor.hint).toBe('Choose a file to edit');
             expect(header.shown).toEqual([undefined, false]);
         });
 
@@ -280,7 +279,7 @@ describe('the workspace', () => {
             expect(await open('/project/a.txt')).toBe(a);
             expect(shownFiles()).toEqual(['/project/a.txt']);
             expect(header.shown).toEqual(['a.txt', true]);
-            expect(workspace.openFiles.length).toBe(2);
+            expect(workspace.editor.openFiles.length).toBe(2);
             expect(callsOf('readFile')).toEqual([['/project/a.txt'], ['/project/b.txt']]);
         });
 
@@ -291,7 +290,7 @@ describe('the workspace', () => {
 
             expect(toasts()).toEqual(['b.txt: Not a text file']);
             expect(shownFiles()).toEqual(['/project/a.txt']);
-            expect(workspace.openFiles.length).toBe(1);
+            expect(workspace.editor.openFiles.length).toBe(1);
         });
 
         it('shows the file chosen last, though another loads after it', async () => {
@@ -317,7 +316,7 @@ describe('the workspace', () => {
             slow.resolve({ text: 'late', etag: 'read' });
             await opening;
 
-            expect(workspace.openFiles.length).toBe(0);
+            expect(workspace.editor.openFiles.length).toBe(0);
         });
 
         it('opens a file once if it is chosen again while it loads', async () => {
@@ -333,7 +332,7 @@ describe('the workspace', () => {
             reads.forEach((read) => read.resolve({ text: 'text', etag: 'read' }));
             await Promise.all(opening);
 
-            expect(workspace.openFiles.length).toBe(1);
+            expect(workspace.editor.openFiles.length).toBe(1);
             expect(shownFiles()).toEqual(['/project/a.txt']);
         });
     });
@@ -648,7 +647,7 @@ describe('the workspace', () => {
             opened.source().events.input({}, source);
             rightClick(4);
             choose([0, 1]);
-            expect(workspace.usages.shown).toBe(true);
+            expect(workspace.layout.main).toBe(workspace.usages);
             expect(workspace.usages.title).toBe('Usages of text');
             await settle();
 
@@ -663,7 +662,7 @@ describe('the workspace', () => {
             workspace.usages.snippets.list().events.click({ target: { closest: () => button }, detail: 0 });
             await settle();
             expect(shownFiles()).toEqual(['/project/b.txt']);
-            expect(workspace.usages.shown).toBe(false);
+            expect(workspace.layout.main).toBe(workspace.editor);
         });
 
         it('goes back to the file when they are closed', async () => {
@@ -672,7 +671,7 @@ describe('the workspace', () => {
             await settle();
             source.focused = false;
             workspace.usages.snippets.list().events.keydown({ key: 'Escape', preventDefault() { } });
-            expect(workspace.usages.shown).toBe(false);
+            expect(workspace.layout.main).toBe(workspace.editor);
             expect(source.focused).toBe(true);
         });
 
@@ -743,7 +742,7 @@ describe('the workspace', () => {
         it('lists the definitions if there are many', async () => {
             definedAt(['a.txt', 1, 0, 4], ['b.txt', 1, 5, 2]);
             await goToDefinition(1);
-            expect(workspace.usages.shown).toBe(true);
+            expect(workspace.layout.main).toBe(workspace.usages);
             expect(workspace.usages.title).toBe('Definitions of text');
             expect(shownFiles()).toEqual([path]);
         });
@@ -766,6 +765,18 @@ describe('the workspace', () => {
             slow.resolve({ files: [], more: false });
             await settle();
             expect(shownFiles()).toEqual(['/project/b.txt']);
+            expect(toasts()).toEqual([]);
+        });
+
+        it('leaves what was searched for if the definition comes late', async () => {
+            const slow = hold();
+            const matches = {};
+            api.findDefinitions = () => slow.promise;
+            await goToDefinition(1);
+            workspace.layout.main = matches;
+            slow.resolve({ files: [], more: false });
+            await settle();
+            expect(workspace.layout.main).toBe(matches);
             expect(toasts()).toEqual([]);
         });
     });

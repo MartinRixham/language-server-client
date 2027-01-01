@@ -2,6 +2,7 @@
 
 import './diff.test.js';
 import './directory-row.test.js';
+import './editor.test.js';
 import './file-matches.test.js';
 import './file-row.test.js';
 import './file-tree.test.js';
@@ -20,6 +21,7 @@ import './matches.test.js';
 import './message-reader.test.js';
 import './problem-api.test.js';
 import './problems.test.js';
+import './saver.test.js';
 import './search.test.js';
 import './search-api.test.js';
 import './sidebar.test.js';

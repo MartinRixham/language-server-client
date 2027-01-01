@@ -1,25 +1,15 @@
-import { loadTemplate } from './lib/files.js';
-
 import { FileMatches } from './file-matches.js';
 import { SnippetList } from './snippet-list.js';
 import { TextMatches } from './text-matches.js';
 
-// Searches the workspace's folder. What it finds takes the workspace's place in
-// the window for as long as there is text to search for.
+// Searches the workspace's folder. What it finds takes the place of the file tree
+// and the editor for as long as there is text to search for.
 export class Search {
 
     fileMatches = new FileMatches((path, name) => this.#choose(path, name), () => this.close());
 
     textMatches = new TextMatches(
         new SnippetList((path, name, place) => this.#choose(path, name, place), () => this.close()));
-
-    // The workspace's own, so that the side bar is as wide, and the user sees
-    // what it reports.
-    sidebarEdge;
-
-    toasts;
-
-    #window;
 
     #workspace;
 
@@ -29,17 +19,9 @@ export class Search {
 
     #text = '';
 
-    // `window` is what has the workspace as its content.
-    constructor(window, workspace, header) {
-        this.#window = window;
+    constructor(workspace, header) {
         this.#workspace = workspace;
         this.#header = header;
-        this.sidebarEdge = workspace.sidebarEdge;
-        this.toasts = workspace.toasts;
-    }
-
-    async onBind(element) {
-        element.innerHTML = await loadTemplate('html/search.html');
     }
 
     get isOpen() {
@@ -70,14 +52,14 @@ export class Search {
 
         if (!text) {
             this.textMatches.cancel();
-            this.#show(this.#workspace);
+            this.#showWorkspace();
             return;
         }
 
         this.fileMatches.find(text);
 
         if (await this.textMatches.find(this.#workspace.fileTree.path, text)) {
-            this.#show(this);
+            this.#show(this.fileMatches, this.textMatches);
         }
     }
 
@@ -86,14 +68,25 @@ export class Search {
 
         this.#open = false;
         this.textMatches.cancel();
-        this.#show(this.#workspace);
+        this.#showWorkspace();
         this.#header.closeSearch();
         this.#workspace.focus();
     }
 
-    #show(content) {
-        if (this.#window.content !== content) {
-            this.#window.content = content;
+    #showWorkspace() {
+        this.#show(this.#workspace.fileTree, this.#workspace.editor);
+    }
+
+    // Leaves alone what is there already, as it would be made anew.
+    #show(sidebar, main) {
+        const { layout } = this.#workspace;
+
+        if (layout.sidebar !== sidebar) {
+            layout.sidebar = sidebar;
+        }
+
+        if (layout.main !== main) {
+            layout.main = main;
         }
     }
 

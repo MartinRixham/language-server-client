@@ -34,7 +34,7 @@ export class SidebarEdge {
     handle = new Binding({
         update(element) {
             if (this.width !== null) {
-                element.closest('.workspace').style.setProperty('--sidebar-width', `${this.width}px`);
+                element.closest('.layout').style.setProperty('--sidebar-width', `${this.width}px`);
             }
         },
         events: {
@@ -75,11 +75,11 @@ export class SidebarEdge {
 
     // Which differs from `width` if the window has no room for that.
     #shownWidth(element) {
-        return element.closest('.workspace').querySelector('.sidebar').getBoundingClientRect().width;
+        return element.closest('.layout').querySelector('.sidebar').getBoundingClientRect().width;
     }
 
     #maxWidth(element) {
-        return Math.max(MIN_WIDTH, element.closest('.workspace').clientWidth - MIN_EDITOR_WIDTH);
+        return Math.max(MIN_WIDTH, element.closest('.layout').clientWidth - MIN_EDITOR_WIDTH);
     }
 
     #resize(width, element) {

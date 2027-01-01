@@ -8,7 +8,7 @@ describe('the edge of the side bar', () => {
     let saves;
     let edge;
     let handle;
-    let workspace;
+    let layout;
 
     const fire = (name, event = {}) => {
         edge.handle().events[name]({ button: 0, preventDefault() { }, ...event }, handle);
@@ -36,11 +36,11 @@ describe('the edge of the side bar', () => {
         };
 
         edge = new SidebarEdge();
-        workspace = new FakeElement();
-        workspace.clientWidth = 1000;
-        workspace.querySelector = () => ({ getBoundingClientRect: () => ({ width: edge.width ?? 250 }) });
+        layout = new FakeElement();
+        layout.clientWidth = 1000;
+        layout.querySelector = () => ({ getBoundingClientRect: () => ({ width: edge.width ?? 250 }) });
         handle = new FakeElement();
-        handle.closest = () => workspace;
+        handle.closest = () => layout;
         handle.setPointerCapture = () => { };
     });
 
@@ -50,7 +50,7 @@ describe('the edge of the side bar', () => {
         fire('pointerdown', { clientX: 253 });
         fire('pointermove', { clientX: 300 });
         fire('pointermove', { clientX: 353 });
-        expect(workspace.properties['--sidebar-width']).toBe('350px');
+        expect(layout.properties['--sidebar-width']).toBe('350px');
         expect(saves).toEqual([]);
 
         fire('lostpointercapture');
@@ -86,6 +86,6 @@ describe('the edge of the side bar', () => {
         savedWidth = 400;
         await edge.restore();
         edge.handle().update(handle);
-        expect(workspace.properties['--sidebar-width']).toBe('400px');
+        expect(layout.properties['--sidebar-width']).toBe('400px');
     });
 });

@@ -1,3 +1,5 @@
+import { loadTemplate } from './lib/files.js';
+
 import { mark } from './matches.js';
 
 // The code that matches.
@@ -14,6 +16,10 @@ export class TextMatches {
     // `snippets` is the SnippetList to show it in.
     constructor(snippets) {
         this.snippets = snippets;
+    }
+
+    async onBind(element) {
+        element.innerHTML = await loadTemplate('html/text-matches.html');
     }
 
     // Whether it finished, and was not cancelled. Until then what was found

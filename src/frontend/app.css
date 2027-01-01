@@ -23,14 +23,12 @@
     --problem-info:    light-dark(#1a5fb4, #99c1f1);
 }
 
-.workspace { display: flex; height: 100%; }
+.layout { display: flex; height: 100%; }
 
 /* ---- Side bar ----------------------------------------------------------- */
 
 .sidebar {
     flex: none;
-    display: flex;
-    flex-direction: column;
     box-sizing: border-box;
     /* The limits are those in sidebar-edge.js. */
     width: clamp(160px, var(--sidebar-width, min(25%, 280px)), max(160px, 100% - 200px));
@@ -39,6 +37,8 @@
     -webkit-user-select: none;
     cursor: default;
 }
+
+.sidebar > * { display: flex; flex-direction: column; height: 100%; }
 
 .folder-bar {
     flex: none;
@@ -100,7 +100,7 @@
 
 /* ---- Editor ------------------------------------------------------------- */
 
-.editor {
+.main {
     position: relative;
     flex: 1;
     min-width: 0;
@@ -241,18 +241,10 @@
 .title > .search { width: 100%; font-weight: 400; }
 
 .file-matches { flex: 1; overflow: auto; padding: 6px; }
-.snippets { height: 100%; }
+.matching-code, .snippets { height: 100%; }
 .text-matches { box-sizing: border-box; height: 100%; overflow: auto; padding: 0 12px 12px; }
 
-/* Over the file, which is not to be tabbed to. */
-.usages:not([hidden]) {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    background: var(--view-bg);
-}
-.pages:has(~ section > .usages:not([hidden])) { visibility: hidden; }
+.usages { display: flex; flex-direction: column; height: 100%; }
 .usages > .snippets { flex: 1; min-height: 0; }
 .text-matches:focus { outline: none; }
 .usages > h1 {

@@ -1,18 +1,15 @@
-import { Binding } from './lib/datum/Datum.js';
-import { loadTemplate } from './lib/files.js';
 import { ToastOverlay } from './lib/toast-overlay.js';
 
+import { Editor } from './editor.js';
 import { FileTree } from './file-tree.js';
+import { Layout } from './layout.js';
 import { split } from './matches.js';
 import { OpenFile } from './open-file.js';
 import { ProblemChecker } from './problem-checker.js';
-import { SidebarEdge } from './sidebar-edge.js';
+import { Saver } from './saver.js';
 import { SnippetList } from './snippet-list.js';
 import { Trail } from './trail.js';
 import { Usages } from './usages.js';
-
-// How long the user must stop typing for before changes save themselves.
-const AUTO_SAVE_DELAY = 1000;
 
 export class Workspace {
 
@@ -21,18 +18,14 @@ export class Workspace {
     fileTree = new FileTree((path, name) => this.open(path, name), (error) => this.#report(error),
         (path, name) => this.revert(path, name));
 
-    sidebarEdge = new SidebarEdge();
-
-    openFiles = [];
-
     usages = new Usages(
         new SnippetList((path, name, place) => this.open(path, name, place), () => this.#closeUsages()));
 
-    hint = 'Open a folder to start editing';
+    editor = new Editor();
+
+    layout = new Layout(this.fileTree, this.editor, this.toasts);
 
     #header;
-
-    #current = null;
 
     // The file chosen last, which may still be loading.
     #wanted = null;
@@ -44,32 +37,15 @@ export class Workspace {
 
     #problems = new ProblemChecker((path, severity) => this.fileTree.setProblem(path, severity));
 
-    #settling = false;
-
-    #autoSaves = false;
-
-    #autoSaveTimer = null;
-
-    // The files that could not save themselves, which the user has been told.
-    #unsaveable = new Set();
+    #saver = new Saver(this.editor, this.toasts, (file, overwritten) => this.#refreshSaved(file, overwritten),
+        (error, name) => this.#report(error, name));
 
     constructor(header) {
         this.#header = header;
     }
 
-    async onBind(element) {
-        element.innerHTML = await loadTemplate('html/workspace.html');
-    }
-
-    message = new Binding({
-        text() { return this.hint; },
-        visible() { return !!this.hint; },
-    });
-
-    // Opens the folder used last time, with the side bar as wide as it was.
+    // Opens the folder used last time.
     async restore() {
-        this.sidebarEdge.restore();
-
         const folder = await app.api.call('lastFolder');
 
         if (folder) {
@@ -80,10 +56,10 @@ export class Workspace {
     // Shows what has changed on disk, and in Git, since it was last looked at.
     refresh() {
         this.fileTree.refresh();
-        this.#current?.refreshStatus();
+        this.editor.current?.refreshStatus();
 
-        if (this.#current) {
-            this.#problems.check(this.#current);
+        if (this.editor.current) {
+            this.#problems.check(this.editor.current);
         }
     }
 
@@ -99,7 +75,7 @@ export class Workspace {
 
         this.#problems.saved(file);
 
-        if (file === this.#current) {
+        if (file === this.editor.current) {
             file.refreshStatus();
         }
     }
@@ -108,7 +84,7 @@ export class Workspace {
         try {
             const folder = await app.api.call('chooseFolder');
 
-            if (folder && await this.#settleChanges()) {
+            if (folder && await this.#saver.settle()) {
                 await this.#openFolder(folder);
             }
         }
@@ -119,15 +95,12 @@ export class Workspace {
 
     async #openFolder(folder) {
         this.#wanted = null;
-        clearTimeout(this.#autoSaveTimer);
-        this.#autoSaves = !!folder.repository;
-        this.#unsaveable.clear();
+        this.#saver.openFolder(folder);
         this.#trail.clear();
-        this.#show(null);
-        this.openFiles.splice(0, this.openFiles.length);
+        this.editor.clear();
+        this.#showCurrent();
         this.#problems.openFolder(folder.path);
         this.#filesChanged();
-        this.hint = 'Choose a file to edit';
         await this.fileTree.openFolder(folder);
     }
 
@@ -136,7 +109,7 @@ export class Workspace {
     async open(path, name, place = null) {
         this.#wanted = path;
 
-        let file = this.#find(path);
+        let file = this.editor.find(path);
         if (!file) {
             let contents;
             try {
@@ -150,7 +123,7 @@ export class Workspace {
             // Another file, or folder, was chosen while this one loaded.
             if (this.#wanted !== path) return false;
 
-            file = this.#find(path);
+            file = this.editor.find(path);
             if (!file) {
                 file = new OpenFile(path, name, contents, {
                     onModified: (changed) => this.#fileChanged(changed),
@@ -159,7 +132,7 @@ export class Workspace {
                     onFindUsages: (symbol, line, column) => this.#findUsages(file, symbol, line, column),
                     onGoToDefinition: (symbol, line, column) => this.#goToDefinition(file, symbol, line, column),
                 });
-                this.openFiles.push(file);
+                this.editor.add(file);
             }
         }
 
@@ -180,17 +153,14 @@ export class Workspace {
     // Gives the focus to the usages, if they are shown, or else to the file being
     // edited, if any.
     focus() {
-        if (this.usages.shown) {
-            this.usages.focus();
-        }
-        else {
-            this.#current?.focus();
-        }
+        this.layout.main.focus();
     }
 
     #findUsages(file, symbol, line, column) {
         this.#lookups++;
         this.usages.find(symbol, this.fileTree.path, () => this.#problems.findUsages(file, line, column));
+        this.#showMain(this.usages);
+        this.usages.focus();
     }
 
     // Opens where a symbol is defined, or lists the places if there are many.
@@ -208,7 +178,8 @@ export class Workspace {
         }
 
         // The user has asked for something else, or gone elsewhere, meanwhile.
-        if (lookup !== this.#lookups || wanted !== this.#wanted || file !== this.#current) return;
+        if (lookup !== this.#lookups || wanted !== this.#wanted || file !== this.editor.current
+            || this.layout.main !== this.editor) return;
 
         if (error) {
             this.#report(error);
@@ -223,6 +194,8 @@ export class Workspace {
         }
         else if (places.length > 1) {
             this.usages.show(`Definitions of ${symbol}`, found, this.fileTree.path);
+            this.#showMain(this.usages);
+            this.usages.focus();
         }
         else {
             const [{ name, match }] = places;
@@ -233,8 +206,15 @@ export class Workspace {
     }
 
     #closeUsages() {
-        this.usages.close();
+        this.#showMain(this.editor);
         this.focus();
+    }
+
+    // Leaves it alone if it is there already, as it would be made anew.
+    #showMain(main) {
+        if (this.layout.main !== main) {
+            this.layout.main = main;
+        }
     }
 
     // Shows where the user was before this, in this file or another.
@@ -250,8 +230,8 @@ export class Workspace {
 
     // Notes where the user is, to come back to.
     #leavePlace() {
-        if (this.#current) {
-            this.#trail.leave(this.#current.place);
+        if (this.editor.current) {
+            this.#trail.leave(this.editor.current.place);
         }
     }
 
@@ -265,24 +245,17 @@ export class Workspace {
         file.goToPlace(place);
     }
 
-    #find(path) {
-        return [...this.openFiles].find((file) => file.path === path);
+    #show(file) {
+        this.editor.show(file);
+        file.refreshStatus();
+        this.#problems.check(file);
+        this.#showCurrent();
     }
 
-    #show(file) {
-        this.usages.close();
-
-        if (this.#current) {
-            this.#current.shown = false;
-        }
-
-        this.#current = file;
-        if (file) {
-            file.shown = true;
-            file.refreshStatus();
-            this.#problems.check(file);
-            this.hint = '';
-        }
+    // Shows the editor, and which file is in it, if any, in the tree and header.
+    #showCurrent() {
+        const file = this.editor.current;
+        this.#showMain(this.editor);
         this.fileTree.select(file?.path ?? null);
         this.#header.show(file?.name, !!file?.modified);
         this.#header.showTrail(this.#trail.canGoBack, this.#trail.canGoForward);
@@ -291,7 +264,7 @@ export class Workspace {
     #fileChanged(file) {
         this.fileTree.setModified(file.path, file.modified);
 
-        if (file === this.#current) {
+        if (file === this.editor.current) {
             this.#header.show(file.name, file.modified);
         }
 
@@ -300,80 +273,34 @@ export class Workspace {
 
     #fileEdited(file) {
         this.#problems.edited(file);
-
-        if (this.#autoSaves) {
-            clearTimeout(this.#autoSaveTimer);
-            this.#autoSaveTimer = setTimeout(() => this.#autoSave(), AUTO_SAVE_DELAY);
-        }
+        this.#saver.edited();
     }
 
     // Saves now what would save itself soon.
     async flush() {
-        if (this.#autoSaves) {
-            await this.#autoSave();
-        }
-    }
-
-    async #autoSave() {
-        clearTimeout(this.#autoSaveTimer);
-
-        for (const file of this.#modifiedFiles()) {
-            // Every pause in typing tries again, but only the first failure
-            // is worth a toast.
-            if (!await this.#saveFile(file, false, this.#unsaveable.has(file))) {
-                this.#unsaveable.add(file);
-            }
-        }
+        await this.#saver.flush();
     }
 
     // Has the launcher keep the window open if there are changes to lose.
     #filesChanged() {
-        app.api.call('setModified', this.#modifiedFiles().length > 0);
-    }
-
-    #modifiedFiles() {
-        return [...this.openFiles].filter((file) => file.modified);
+        app.api.call('setModified', this.editor.modifiedFiles.length > 0);
     }
 
     // Not in a file that is out of sight.
     undo() {
-        if (!this.usages.shown) {
-            this.#current?.undo();
+        if (this.layout.main === this.editor) {
+            this.editor.undo();
         }
     }
 
     redo() {
-        if (!this.usages.shown) {
-            this.#current?.redo();
+        if (this.layout.main === this.editor) {
+            this.editor.redo();
         }
     }
 
     async save() {
-        if (this.#current?.modified) {
-            await this.#saveFile(this.#current);
-        }
-    }
-
-    // Whether the file was saved. If not, says why unless `quiet`.
-    async #saveFile(file, overwrite = false, quiet = false) {
-        try {
-            if (await file.save(overwrite)) {
-                this.#unsaveable.delete(file);
-                this.#refreshSaved(file, overwrite);
-                return true;
-            }
-
-            if (!quiet) {
-                this.toasts.addToast(`${file.name} has changed on disk`, 'Overwrite',
-                    () => this.#saveFile(file, true), 0);
-            }
-        }
-        catch (e) {
-            if (!quiet) {
-                this.#report(e, file.name);
-            }
-        }
-        return false;
+        await this.#saver.save();
     }
 
     // Has git put a file or directory back to how it was last committed, if the
@@ -383,10 +310,7 @@ export class Workspace {
             if (!await app.api.call('askToRevert', name)) return;
 
             // Or changes still to be saved would come back after it.
-            if (this.#autoSaves) {
-                await this.#autoSave();
-            }
-
+            await this.#saver.flush();
             await app.api.call('gitRevert', path);
         }
         catch (e) {
@@ -400,10 +324,7 @@ export class Workspace {
 
     // Shows what is now on disk in the open files at the path, or inside it.
     async #reloadInside(path) {
-        const files = [...this.openFiles].filter((file) =>
-            file.path === path || file.path.startsWith(`${path}/`));
-
-        for (const file of files) {
+        for (const file of this.editor.filesIn(path)) {
             try {
                 await file.reload();
                 this.#problems.edited(file);
@@ -414,51 +335,8 @@ export class Workspace {
         }
     }
 
-    // Whether there are no changes left that the user wants: they were
-    // saved, or the user chose to lose them.
-    async #settleChanges() {
-        if (!this.#modifiedFiles().length) {
-            return true;
-        }
-
-        if (this.#settling) {
-            return false;
-        }
-
-        this.#settling = true;
-
-        try {
-            if (this.#autoSaves) {
-                await this.#autoSave();
-            }
-
-            // Asks even so about any that could not save themselves, or there
-            // would be no way to discard them.
-            const files = this.#modifiedFiles();
-
-            if (!files.length) {
-                return true;
-            }
-
-            const answer = await app.api.call('askToSave', files.map((file) => file.name));
-            if (answer === 'discard') return true;
-            if (answer !== 'save') return false;
-
-            let saved = true;
-
-            for (const file of files) {
-                saved = await this.#saveFile(file) && saved;
-            }
-
-            return saved;
-        }
-        finally {
-            this.#settling = false;
-        }
-    }
-
     async close() {
-        if (await this.#settleChanges()) {
+        if (await this.#saver.settle()) {
             await app.api.call('setModified', false);
             app.win.close();
         }

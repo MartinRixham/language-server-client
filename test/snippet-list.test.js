@@ -1,4 +1,5 @@
 import './fake-frontend.js';
+import { FakeElement } from './fake-element.js';
 import { SnippetList } from '../src/frontend/snippet-list.js';
 
 describe('the snippet list', () => {
@@ -39,6 +40,18 @@ describe('the snippet list', () => {
     it('says when there are more, after the snippets', () => {
         show('src/a.txt', 'There are <more>');
         expect(snippets.html).toMatch(/<\/button><p class="matches-note">There are &lt;more&gt;<\/p>$/);
+    });
+
+    it('takes the focus once it is on the page, and only if it was given', () => {
+        const before = new FakeElement();
+        snippets.list().init(before);
+        expect(before.focused).toBe(false);
+
+        before.isConnected = false;
+        snippets.focus();
+        const after = new FakeElement();
+        snippets.list().init(after);
+        expect(after.focused).toBe(true);
     });
 
     it('shows a note in place of the snippets', () => {

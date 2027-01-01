@@ -21,16 +21,14 @@ export function markMatches({ line, lines, matches }) {
 }
 
 // Where a symbol in the code is used, or defined if that is in many places. It
-// covers the file being edited until the user chooses one, or closes it.
+// takes the editor's place until the user chooses one, or closes it.
 export class Usages {
-
-    shown = false;
 
     title = '';
 
     snippets;
 
-    // How many times they were asked for, or closed.
+    // How many times they were asked for.
     #finds = 0;
 
     // `snippets` is the SnippetList to show them in.
@@ -42,14 +40,12 @@ export class Usages {
         element.innerHTML = await loadTemplate('html/usages.html');
     }
 
-    // Shows what `find` resolves to, as findUsages gives it.
+    // Lists what `find` resolves to, as findUsages gives it.
     async find(symbol, folder, find) {
         const current = ++this.#finds;
         this.title = `Usages of ${symbol}`;
         // A server can take a while, if it has only just started.
         this.snippets.showNote('Finding usages…');
-        this.shown = true;
-        this.focus();
 
         let result;
         try {
@@ -73,31 +69,16 @@ export class Usages {
         }
     }
 
-    // Shows files that were found already, as findUsages gives them.
+    // Lists files that were found already, as findUsages gives them.
     show(title, { files }, folder) {
         this.#finds++;
         this.title = title;
         this.snippets.showFiles(files, folder, markMatches);
-        this.shown = true;
-        this.focus();
-    }
-
-    close() {
-        this.#finds++;
-        this.shown = false;
     }
 
     focus() {
-        requestAnimationFrame(() => {
-            if (this.shown) {
-                this.snippets.focus();
-            }
-        });
+        this.snippets.focus();
     }
-
-    panel = new Binding({
-        visible() { return this.shown; },
-    });
 
     heading = new Binding({
         text() { return this.title; },

@@ -30,7 +30,6 @@ describe('the usages', () => {
     it('show once they are found', async () => {
         const finding = usages.find('a', '/project', async () => result(true));
         expect(usages.title).toBe('Usages of a');
-        expect(usages.shown).toBe(true);
         expect(snippets.note).toBe('Finding usages…');
 
         await finding;
@@ -42,18 +41,6 @@ describe('the usages', () => {
         });
     });
 
-    it('have the focus only while they are shown', async () => {
-        usages.focus();
-        expect(snippets.focuses).toBe(0);
-
-        await usages.find('a', '/project', async () => result());
-        expect(snippets.focuses).toBe(1);
-
-        usages.close();
-        usages.focus();
-        expect(snippets.focuses).toBe(1);
-    });
-
     it('can show what was found already, rather than what is still being found', async () => {
         let finish;
         const finding = usages.find('a', '/project', () => new Promise((resolve) => { finish = resolve; }));
@@ -61,7 +48,6 @@ describe('the usages', () => {
         finish({ files: [], more: false });
         await finding;
         expect(usages.title).toBe('Definitions of a');
-        expect(usages.shown).toBe(true);
         expect(snippets.shown.files).toEqual(result().files);
     });
 
@@ -73,18 +59,12 @@ describe('the usages', () => {
         expect(snippets.note).toBe('It has gone');
     });
 
-    it('leave out what was found for a symbol before, or after closing', async () => {
+    it('leave out what was found for a symbol before', async () => {
         let finish;
         const first = usages.find('a', '/project', () => new Promise((resolve) => { finish = resolve; }));
         await usages.find('b', '/project', async () => ({ files: [], more: false }));
         finish(result());
         await first;
         expect(snippets.note).toBe('No usages found');
-
-        const last = usages.find('a', '/project', async () => result());
-        usages.close();
-        await last;
-        expect(usages.shown).toBe(false);
-        expect(snippets.shown).toBe(null);
     });
 });

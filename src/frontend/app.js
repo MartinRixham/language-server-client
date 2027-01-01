@@ -31,9 +31,10 @@ const header = new AppHeader(
     (text) => search.search(text),
     () => search.close()
 );
+
 const workspace = new Workspace(header);
-const appWindow = new Window(header, workspace);
-const search = new Search(appWindow, workspace, header);
+const appWindow = new Window(header, workspace.layout);
+const search = new Search(workspace, header);
 
 new BindingRoot(new Application(appWindow));
 
@@ -58,4 +59,5 @@ app.win.onState((state) => {
     focused = state.focused;
 });
 
+workspace.layout.restore();
 workspace.restore();

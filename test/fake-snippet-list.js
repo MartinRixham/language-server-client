@@ -8,12 +8,6 @@ export class FakeSnippetList {
     // `marks`, if it shows code.
     shown = null;
 
-    focuses = 0;
-
-    focus() {
-        this.focuses++;
-    }
-
     showNote(text) {
         this.note = text;
         this.shown = null;

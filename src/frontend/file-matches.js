@@ -1,4 +1,5 @@
 import { Binding } from './lib/datum/Datum.js';
+import { loadTemplate } from './lib/files.js';
 
 import { escape } from './highlight.js';
 import { loadIcon } from './icons.js';
@@ -45,6 +46,10 @@ export class FileMatches {
     constructor(onOpen, onClose) {
         this.#onOpen = onOpen;
         this.#onClose = onClose;
+    }
+
+    async onBind(element) {
+        element.innerHTML = await loadTemplate('html/file-matches.html');
     }
 
     // Looks again at which files there are.

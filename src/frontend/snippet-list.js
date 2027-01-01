@@ -15,6 +15,8 @@ export class SnippetList {
 
     #element = null;
 
+    #wantsFocus = false;
+
     // The { path, name, snippet } of each button.
     #found = [];
 
@@ -29,8 +31,10 @@ export class SnippetList {
         element.innerHTML = await loadTemplate('html/snippet-list.html');
     }
 
-    // So that the keyboard scrolls it, and closes it.
+    // So that the keyboard scrolls it, and closes it. If it is not on the page yet,
+    // it gets the focus once it is.
     focus() {
+        this.#wantsFocus = !this.#element?.isConnected;
         this.#element?.focus();
     }
 
@@ -87,7 +91,14 @@ export class SnippetList {
     }
 
     list = new Binding({
-        init(element) { this.#element = element; },
+        init(element) {
+            this.#element = element;
+
+            if (this.#wantsFocus) {
+                this.#wantsFocus = false;
+                element.focus();
+            }
+        },
         update(element) {
             element.innerHTML = this.html;
             element.scrollTop = 0;
