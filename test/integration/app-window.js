@@ -7,11 +7,9 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import { evaluate, loaded, waitFor } from '../../prakriti/test/integration/helpers.js';
-import { closeApi } from '../../src/launcher/close.js';
 import { fileApi } from '../../src/launcher/files.js';
 import { gitApi } from '../../src/launcher/git.js';
 import { problemApi } from '../../src/launcher/problems.js';
-import { revertApi } from '../../src/launcher/revert.js';
 import { searchApi } from '../../src/launcher/search.js';
 import { sidebarApi } from '../../src/launcher/sidebar.js';
 import { FolderWatcher, watchApi } from '../../src/launcher/watch.js';
@@ -51,7 +49,7 @@ export class TestWindow {
         const watcher = new FolderWatcher();
         const api = this.#counted({
             icon: iconApi(), string: stringApi(),
-            ...fileApi((path) => watcher.watchDirectory(path)), ...watchApi(watcher), ...gitApi(), ...revertApi(), ...closeApi(), ...searchApi(),
+            ...fileApi((path) => watcher.watchDirectory(path)), ...watchApi(watcher), ...gitApi(), ...searchApi(),
             ...sidebarApi(ID, GLib.get_user_runtime_dir()), ...problemApi(async () => null),
             lastFolder: () => null,
             chooseFolder: () => this.#folder,

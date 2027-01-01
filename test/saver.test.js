@@ -39,9 +39,10 @@ describe('the saver', () => {
         asked = [];
         answer = 'cancel';
         globalThis.app = {
-            api: {
-                call: async (name, names) => {
-                    asked.push(names);
+            dialogs: {
+                alert: async ({ body }) => {
+                    // The names come after a line of text and an empty one.
+                    asked.push(body.split('\n').slice(2));
 
                     return answer;
                 },

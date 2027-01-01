@@ -27,6 +27,11 @@ describe('the workspace', () => {
 
     // What the window is to ask before it closes, or null.
     let confirmClose;
+
+    // The dialogs the user was shown, and what gives their answer.
+    let questions;
+    let answer;
+
     let header;
     let layout;
     let workspace;
@@ -39,6 +44,10 @@ describe('the workspace', () => {
 
     // The arguments of each call of the launcher's function.
     const callsOf = (name) => calls.filter(([called]) => called === name).map(([, ...args]) => args);
+
+    // The names of the files in each question of whether to save them.
+    const askedToSave = () => questions.filter(({ heading }) => heading === 'Save Changes?')
+        .map(({ body }) => body.split('\n').slice(2));
 
     const row = (path) => [...workspace.fileTree.treeRows].find((found) => found.path === path);
 
@@ -83,6 +92,8 @@ describe('the workspace', () => {
         calls = [];
         closed = 0;
         confirmClose = null;
+        questions = [];
+        answer = async () => 'cancel';
 
         api = {
             lastFolder: async () => project,
@@ -101,7 +112,6 @@ describe('the workspace', () => {
             listDirectory: async (path) => [file(`${path}/a.txt`), file(`${path}/b.txt`)],
             readFile: async (path) => ({ text: `text of ${path}`, etag: 'read' }),
             writeFile: async () => ({ etag: 'written' }),
-            askToSave: async () => 'cancel',
             openDocument: async () => { },
             changeDocument: async () => { },
             saveDocument: async () => { },
@@ -124,6 +134,13 @@ describe('the workspace', () => {
                     calls.push([name, ...args]);
 
                     return api[name](...args);
+                },
+            },
+            dialogs: {
+                alert: (question) => {
+                    questions.push(question);
+
+                    return answer();
                 },
             },
             win: { confirmClose: (callback) => { confirmClose = callback; } },
@@ -256,7 +273,7 @@ describe('the workspace', () => {
             await type(await open('/project/a.txt'), 'changed');
             await workspace.chooseFolder();
 
-            expect(callsOf('askToSave')).toEqual([[['a.txt']]]);
+            expect(askedToSave()).toEqual([['a.txt']]);
             expect(workspace.fileTree.folder).toBe('project');
             expect(openFile('/project/a.txt').modified).toBe(true);
         });
@@ -264,7 +281,7 @@ describe('the workspace', () => {
         it('loses unsaved changes if the user discards them', async () => {
             await workspace.restore();
             await type(await open('/project/a.txt'), 'changed');
-            api.askToSave = async () => 'discard';
+            answer = async () => 'discard';
             await workspace.chooseFolder();
 
             expect(workspace.fileTree.folder).toBe('other');
@@ -1128,17 +1145,17 @@ describe('the workspace', () => {
             expect(workspace.fileTree.folder).toBe('other');
 
             expect(callsOf('writeFile').map(([, text]) => text)).toEqual(['changed\n', 'changed again\n']);
-            expect(callsOf('askToSave')).toEqual([]);
+            expect(askedToSave()).toEqual([]);
         });
 
         it('asks about a file that cannot be saved, and does not save it once discarded', async () => {
             api.writeFile = async () => { throw new Error('Disk full'); };
-            api.askToSave = async () => 'discard';
+            answer = async () => 'discard';
             await type(a, 'changed');
             await close();
             await pause();
 
-            expect(callsOf('askToSave')).toEqual([[['a.txt']]]);
+            expect(askedToSave()).toEqual([['a.txt']]);
             expect(callsOf('writeFile').length).toBe(1);
             expect(closed).toBe(1);
         });
@@ -1229,7 +1246,7 @@ describe('the workspace', () => {
         let source;
 
         beforeEach(async () => {
-            api.askToRevert = async () => true;
+            answer = async () => 'revert';
             api.gitRevert = async () => {
                 api.readFile = async () => ({ text: 'committed\n', etag: 'reverted' });
             };
@@ -1240,7 +1257,8 @@ describe('the workspace', () => {
 
         it('shows the reverted text in an open file, which can be undone', async () => {
             await workspace.revert('/project', 'project');
-            expect(callsOf('askToRevert')).toEqual([['project']]);
+            expect(questions.map(({ heading }) => heading)).toEqual(['Revert Changes?']);
+            expect(questions[0].body).toContain('“project”');
             expect(callsOf('gitRevert')).toEqual([['/project']]);
             expect(source.value).toBe('committed');
             expect(a.modified).toBe(false);
@@ -1285,7 +1303,7 @@ describe('the workspace', () => {
         });
 
         it('does nothing if the user cancels', async () => {
-            api.askToRevert = async () => false;
+            answer = async () => 'cancel';
             await workspace.revert(a.path, 'a.txt');
             expect(callsOf('gitRevert')).toEqual([]);
         });
@@ -1365,21 +1383,21 @@ describe('the workspace', () => {
 
         it('closes the window without asking if nothing has changed', async () => {
             await close();
-            expect(callsOf('askToSave')).toEqual([]);
+            expect(askedToSave()).toEqual([]);
             expect(closed).toBe(1);
         });
 
         it('stays open if the user cancels', async () => {
             await type(a, 'changed');
             await close();
-            expect(callsOf('askToSave')).toEqual([[['a.txt']]]);
+            expect(askedToSave()).toEqual([['a.txt']]);
             expect(callsOf('writeFile')).toEqual([]);
             expect(closed).toBe(0);
         });
 
         it('closes without saving if the user discards the changes', async () => {
             await type(a, 'changed');
-            api.askToSave = async () => 'discard';
+            answer = async () => 'discard';
             await close();
 
             expect(callsOf('writeFile')).toEqual([]);
@@ -1389,10 +1407,10 @@ describe('the workspace', () => {
         it('saves every changed file before it closes', async () => {
             await type(a, 'changed');
             await type(b, 'changed too');
-            api.askToSave = async () => 'save';
+            answer = async () => 'save';
             await close();
 
-            expect(callsOf('askToSave')).toEqual([[['a.txt', 'b.txt']]]);
+            expect(askedToSave()).toEqual([['a.txt', 'b.txt']]);
             expect(callsOf('writeFile').map(([path, text]) => [path, text]))
                 .toEqual([[a.path, 'changed\n'], [b.path, 'changed too\n']]);
             expect(closed).toBe(1);
@@ -1401,7 +1419,7 @@ describe('the workspace', () => {
         it('stays open if a file cannot be saved, but saves the rest', async () => {
             await type(a, 'changed');
             await type(b, 'changed too');
-            api.askToSave = async () => 'save';
+            answer = async () => 'save';
             api.writeFile = async (path) => (path === a.path ? { conflict: true } : { etag: 'written' });
             await close();
 
@@ -1412,19 +1430,19 @@ describe('the workspace', () => {
 
         it('asks once at a time, and again after an answer', async () => {
             await type(a, 'changed');
-            const answer = hold();
-            api.askToSave = () => answer.promise;
+            const held = hold();
+            answer = () => held.promise;
 
             const closing = close();
             await close();
-            expect(callsOf('askToSave').length).toBe(1);
-            answer.resolve('cancel');
+            expect(askedToSave().length).toBe(1);
+            held.resolve('cancel');
             await closing;
             expect(closed).toBe(0);
 
-            api.askToSave = async () => 'discard';
+            answer = async () => 'discard';
             await close();
-            expect(callsOf('askToSave').length).toBe(2);
+            expect(askedToSave().length).toBe(2);
             expect(closed).toBe(1);
         });
     });

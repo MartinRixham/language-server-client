@@ -3,6 +3,7 @@ import { FileTree } from './file-tree.js';
 import { split } from './matches.js';
 import { OpenFile } from './open-file.js';
 import { ProblemChecker } from './problem-checker.js';
+import { askToRevert } from './questions.js';
 import { Saver } from './saver.js';
 import { SnippetList } from './snippet-list.js';
 import { Trail } from './trail.js';
@@ -416,7 +417,7 @@ export class Workspace {
     // user agrees.
     async revert(path, name) {
         try {
-            if (!await app.api.call('askToRevert', name)) return;
+            if (!await askToRevert(name)) return;
 
             // Or changes still to be saved would come back after it.
             await this.editor.flush();

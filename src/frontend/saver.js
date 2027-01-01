@@ -1,3 +1,5 @@
+import { askToSave } from './questions.js';
+
 // How long the user must stop typing for before changes save themselves.
 const AUTO_SAVE_DELAY = 1000;
 
@@ -114,7 +116,7 @@ export class Saver {
                 return true;
             }
 
-            const answer = await app.api.call('askToSave', unsaved.map((file) => file.name));
+            const answer = await askToSave(unsaved.map((file) => file.name));
             if (answer === 'discard') return true;
             if (answer !== 'save') return false;
 
