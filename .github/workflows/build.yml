@@ -13,7 +13,11 @@ jobs:
   test:
     name: Tests
     runs-on: ubuntu-latest
-    container: fedora:latest
+    container:
+      image: fedora:latest
+      # WebKit sandboxes its processes with bubblewrap, which cannot create
+      # namespaces in an unprivileged container.
+      options: --privileged
     steps:
       - name: Install dependencies
         # gjs-tests has the Jasmine that runs the tests, and checkout needs git
