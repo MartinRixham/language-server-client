@@ -17,7 +17,7 @@ function listen() {
 }
 
 // Opens one of Prakriti's menus at a point on the page. Its MenuButton opens
-// them only from a button.
+// them only from a button. It has no arrow, as context menus do not in GTK.
 export function openContextMenu(menu, x, y) {
     listen();
     shown = menu;
@@ -28,5 +28,6 @@ export function openContextMenu(menu, x, y) {
         page: menu.page(),
         anchor: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 },
         data: menu.data(),
+        arrow: false,
     });
 }

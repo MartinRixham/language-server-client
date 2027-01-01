@@ -683,8 +683,9 @@ describe('the file tree', () => {
 
             for (const row of [src, src.children[1]]) {
                 await openOn(row);
-                const { id, type, anchor, data } = messages.at(-1);
+                const { id, type, anchor, data, arrow } = messages.at(-1);
                 expect([type, anchor.x, anchor.y]).toEqual(['open', 10, 20]);
+                expect(arrow).toBe(false);
                 expect(data.sections).toEqual([['Revert Changes…']]);
                 listeners.forEach((listener) => listener({ detail: { id, type: 'activate', value: [0, 0] } }));
             }
