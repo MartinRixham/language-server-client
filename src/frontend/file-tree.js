@@ -20,6 +20,10 @@ function update(row, property, value) {
     }
 }
 
+// The path that Git's status of a row is for. Where directories share a row, that is
+// the outermost, as a file may have been deleted from any of them.
+const statusPath = (row) => row.top ?? row.path;
+
 export class FileTree {
 
     folder = '';
@@ -111,7 +115,7 @@ export class FileTree {
         event.preventDefault();
 
         const menu = new Menu([[
-            { label: 'Revert Changes…', action: () => this.#onRevert(row.path, row.name) },
+            { label: 'Revert Changes…', action: () => this.#onRevert(statusPath(row), row.name) },
         ]]);
         openContextMenu(menu, event.clientX, event.clientY);
     }
@@ -287,10 +291,11 @@ export class FileTree {
         }
     }
 
-    #leavesOut({ path }) {
+    #leavesOut(row) {
         if (!this.changesFilter.active) return false;
 
-        const status = this.#gitStatus.of(path);
+        const { path } = row;
+        const status = this.#gitStatus.of(statusPath(row));
         const changed = status !== null && status !== 'ignored';
 
         return !changed && !this.#modified.has(path) && !this.#hasModifiedInside(path);
@@ -363,20 +368,35 @@ export class FileTree {
         const rows = rowsNow();
         if (!rows) return;
 
-        this.#merge(rows, entries, depth);
+        const kept = new Set(rows);
+        const opened = this.#merge(rows, entries, depth);
 
-        await Promise.all([...rows].filter((row) => row.children).map((row) =>
-            this.#rereadInto(row.path, depth + 1, () => (row.filled ? row.children : null))));
+        await Promise.all([...rows].filter((row) => row.children).map((row) => (kept.has(row)
+            ? this.#rereadInto(row.path, depth + 1, () => (row.filled ? row.children : null))
+            : this.#reopen(row, opened))));
+    }
+
+    // Opens a new row, and those inside it, if what they stand for was open. What
+    // comes or goes in a directory can split a row that several share, or join them.
+    async #reopen(row, opened) {
+        if (!opened.some((path) => path === row.path || path.startsWith(`${row.path}/`))) return;
+
+        await row.expand();
+        await Promise.all([...row.children].filter((child) => child.children)
+            .map((child) => this.#reopen(child, opened)));
     }
 
     // Makes the rows those of the entries, leaving alone any that already are,
-    // with what is open inside them. Both are in the same order.
+    // with what is open inside them. Both are in the same order. Returns the paths
+    // of the open directories whose rows it removed.
     #merge(rows, entries, depth) {
         const directories = new Map(entries.map((entry) => [entry.path, entry.directory]));
+        const opened = [];
 
         for (let i = rows.length - 1; i >= 0; i--) {
             // A file may also have become a directory, or the other way round.
             if (directories.get(rows[i].path) !== !!rows[i].children) {
+                opened.push(...[...this.#allRows([rows[i]])].filter((row) => row.expanded).map((row) => row.path));
                 rows.splice(i, 1);
             }
         }
@@ -386,6 +406,8 @@ export class FileTree {
                 rows.splice(i, 0, this.#createRow(entry, depth));
             }
         });
+
+        return opened;
     }
 
     // Resolves to whether that was enough, or everything has to be looked at.
@@ -438,7 +460,7 @@ export class FileTree {
         this.#gitStatus = gitStatus;
 
         for (const row of this.#allRows()) {
-            update(row, 'status', this.#gitStatus.of(row.path));
+            update(row, 'status', this.#gitStatus.of(statusPath(row)));
         }
 
         this.#applyFilter();
@@ -470,7 +492,7 @@ export class FileTree {
 
         row.selected = row.path === this.#selected;
         row.modified = this.#modified.has(row.path);
-        row.status = this.#gitStatus.of(row.path);
+        row.status = this.#gitStatus.of(statusPath(row));
         row.problem = this.#problemIn(row.path);
         row.hidden = this.#leavesOut(row);
 

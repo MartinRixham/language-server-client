@@ -420,6 +420,47 @@ describe('the file tree', () => {
             expect(tree.treeRows[0].tabStop).toBe(true);
         });
 
+        describe('in directories that share a row', () => {
+            const shared = { ...directory('/project/a/b'), name: 'a/b', top: '/project/a' };
+            const inner = directory('/project/a/b/c');
+
+            beforeEach(async () => {
+                listing['/project'] = [shared];
+                listing['/project/a/b'] = [inner, file('/project/a/b/x.txt')];
+                listing['/project/a/b/c'] = [file('/project/a/b/c/y.txt')];
+                await tree.refresh();
+            });
+
+            it('leaves open what was, when the row splits and joins again', async () => {
+                await tree.select('/project/a/b/c/y.txt');
+
+                listing['/project'] = [directory('/project/a')];
+                listing['/project/a'] = [directory('/project/a/b'), file('/project/a/new.txt')];
+                await tree.refresh();
+                const [a] = tree.treeRows;
+                expect(paths(a.children)).toEqual(['/project/a/b', '/project/a/new.txt']);
+                expect(a.children[0].children[0].children[0].selected).toBe(true);
+
+                listing['/project'] = [shared];
+                await tree.refresh();
+                expect(tree.treeRows.map((row) => row.name)).toEqual(['a/b']);
+                expect(tree.treeRows[0].children[0].children[0].selected).toBe(true);
+            });
+
+            it('leaves closed what was', async () => {
+                listing['/project'] = [directory('/project/a')];
+                await tree.refresh();
+                expect(tree.treeRows[0].expanded).toBe(false);
+            });
+
+            it('shows that a file was deleted from the outer one', async () => {
+                gitStatus = async () => [{ path: '/project/a/gone.txt', status: 'deleted' }];
+                await tree.refresh();
+                tree.changesFilter.activate();
+                expect(tree.treeRows.map((row) => [row.status, row.hidden])).toEqual([['modified', false]]);
+            });
+        });
+
         it('leaves a directory empty that is closed while it is read again', async () => {
             const [src] = tree.treeRows;
             let finish;

@@ -18,6 +18,25 @@ it('lists directories first, by name, without .git', async () => {
     expect(entries[0]).toEqual({ name: 'src', path: at('src'), directory: true });
 });
 
+it('collapses directories that have only another in them', async () => {
+    const top = at('chains');
+    const inTop = (name) => GLib.build_filenamev([top, name]);
+    for (const name of ['a/b/c', 'file/d', 'two/e', 'two/f', 'repo/.git', 'repo/g', 'loop', 'to/h']) {
+        GLib.mkdir_with_parents(inTop(name), 0o700);
+    }
+    GLib.file_set_contents(inTop('a/b/c/x.txt'), '');
+    GLib.file_set_contents(inTop('file/y.txt'), '');
+    for (const [link, target] of [['loop/back', '.'], ['link', 'to']]) {
+        Gio.File.new_for_path(inTop(link)).make_symbolic_link(target, null);
+    }
+
+    const listed = [];
+    const entries = await fileApi((path) => listed.push(path)).listDirectory(top);
+    expect(entries.map(({ name }) => name)).toEqual(['a/b/c', 'file', 'link', 'loop', 'repo', 'to/h', 'two']);
+    expect(entries[0]).toEqual({ name: 'a/b/c', path: inTop('a/b/c'), directory: true, top: inTop('a') });
+    expect(listed.sort()).toEqual([top, inTop('a'), inTop('a/b'), inTop('to')]);
+});
+
 it('writes back what it read, a byte order mark included', async () => {
     const original = '\uFEFFgrüße\r\n\tend';
     GLib.file_set_contents(at('text'), original);

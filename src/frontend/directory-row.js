@@ -5,12 +5,16 @@ import { showStatus } from './git-status.js';
 import { loadIcon } from './icons.js';
 
 // A directory in the file tree, with the rows for what is in it. `children` is
-// empty while it is closed.
+// empty while it is closed. Directories with nothing but another in them share the
+// row of the innermost, whose name is then as a/b/c.
 export class DirectoryRow {
 
     name;
 
     path;
+
+    // The path of the outermost directory that the row stands for.
+    top;
 
     depth;
 
@@ -46,9 +50,10 @@ export class DirectoryRow {
 
     // load(path, depth, add) calls add(rows) with a directory's rows, and
     // resolves to whether it could.
-    constructor({ name, path }, depth, load) {
+    constructor({ name, path, top = path }, depth, load) {
         this.name = name;
         this.path = path;
+        this.top = top;
         this.depth = depth;
         this.#load = load;
     }
