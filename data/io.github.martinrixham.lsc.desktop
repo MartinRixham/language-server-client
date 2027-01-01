@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Code Editor
+Name=Language Server Client
 Comment=Edit code
 Exec=lsc
 Icon=io.github.martinrixham.lsc
