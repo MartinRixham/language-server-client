@@ -22,11 +22,12 @@ jobs:
       - name: Install dependencies
         # gjs-tests has the Jasmine that runs the tests, and checkout needs git
         # to fetch the submodule. The integration tests run in a headless mutter,
-        # on a session bus from dbus-daemon.
+        # on a session bus from dbus-daemon. PHP's server is confined by setpriv,
+        # from util-linux.
         run: >-
           dnf install -y --setopt=install_weak_deps=False
           git gjs gjs-tests meson ninja-build gtk4 libadwaita webkitgtk6.0
-          mutter dbus-daemon
+          mutter dbus-daemon util-linux
       - uses: actions/checkout@v7
         with:
           submodules: true

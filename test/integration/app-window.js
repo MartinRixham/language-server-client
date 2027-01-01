@@ -116,7 +116,7 @@ export class TestWindow {
     #counted(api) {
         return Object.fromEntries(Object.entries(api).map(([name, fn]) => {
             // These wait for as long as there is no news.
-            if (name === 'nextProblems' || name === 'nextChanges') return [name, fn];
+            if (['nextProblems', 'nextNotices', 'nextChanges'].includes(name)) return [name, fn];
 
             return [name, async (...args) => {
                 this.#calls++;
