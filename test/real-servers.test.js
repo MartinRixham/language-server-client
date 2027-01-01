@@ -1,5 +1,5 @@
-// What the language servers themselves find, each if it is there: most come with
-// the app, once Meson has downloaded them.
+// What the language servers themselves find, each if it is there: test/get-servers.js
+// downloads those that the app would.
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';

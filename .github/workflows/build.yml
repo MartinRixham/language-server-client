@@ -23,25 +23,24 @@ jobs:
         # gjs-tests has the Jasmine that runs the tests, and checkout needs git
         # to fetch the submodule. The integration tests run in a headless mutter,
         # on a session bus from dbus-daemon. PHP's server is confined by setpriv,
-        # from util-linux. Clang and lld build Tree-sitter for WebAssembly.
+        # from util-linux, and some come in a zip. Clang and lld build Tree-sitter for WebAssembly.
         run: >-
           dnf install -y --setopt=install_weak_deps=False
           git gjs gjs-tests meson ninja-build gtk4 libadwaita webkitgtk6.0
-          mutter dbus-daemon util-linux clang lld
+          mutter dbus-daemon util-linux unzip clang lld
       - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Configure
         # Without minijasmine meson only warns, and there are no tests to fail.
-        run: |
-          meson setup build --fatal-meson-warnings -Dintegration_tests=enabled
-          meson setup language-server/build language-server --fatal-meson-warnings
+        run: meson setup build --fatal-meson-warnings -Dintegration_tests=enabled
+      - name: Download the language servers
+        # Without them the tests of what they find are skipped.
+        run: gjs -m test/get-servers.js
       - name: Test
         run: meson test -C build --print-errorlogs
       - name: Install
-        run: |
-          meson install -C build --destdir "$RUNNER_TEMP/install"
-          meson install -C language-server/build --destdir "$RUNNER_TEMP/install"
+        run: meson install -C build --destdir "$RUNNER_TEMP/install"
 
   flatpak:
     name: Flatpak

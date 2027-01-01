@@ -20,15 +20,12 @@ submodule:
 git submodule update --init
 meson setup build
 meson compile -C build
-meson setup language-server/build language-server
 gjs -m src/main.js
 ```
 
 Meson downloads the source of [Tree-sitter](https://tree-sitter.github.io/), and of a
 grammar for each language it colours by its syntax, and builds them for WebAssembly
-with Clang and LLD, which has `wasm-ld`. The second `meson setup` downloads the
-[language servers](#language-servers), without which it uses your own, or offers to
-download them.
+with Clang and LLD, which has `wasm-ld`.
 Without the grammars, and for Vala, Meson and desktop entries, which have none that
 suits them, the colours come from simpler patterns, if there are any for the
 language.
@@ -39,8 +36,6 @@ installed editor finds Prakriti beside itself in `<prefix>/share`:
 ```sh
 meson setup build --prefix="$HOME/.local"
 meson install -C build
-meson setup language-server/build language-server --prefix="$HOME/.local"
-meson install -C language-server/build
 lsc
 ```
 
@@ -62,17 +57,13 @@ another, use Open With in Files, or `gio mime inode/directory org.gnome.Nautilus
 
 Errors and warnings are underlined in the code as you type, with what is wrong in
 a tooltip, and so are the names of the files that have them, once opened, and of the
-directories those are in. They come from [language servers](https://microsoft.github.io/language-server-protocol/),
-most of which can be included, for x86-64 and 64-bit Arm. Meson downloads them, with
-the [Node.js](https://nodejs.org/) that some need, and GCC's libatomic for that, as
-not every system has it.
-
-If the app was built without them, it uses your own, if it is in your `PATH` and
-works. Otherwise it downloads the same ones, each the first time that you open a file
-that needs it. It asks you before the first, and downloads none if the connection is
-metered. They are checked against the SHA-256 that is in `language-server/subprojects`,
-and kept in `lsc/servers` in your cache directory. In Flatpak that needs
-`--share=network`.
+directories those are in. They come from [language servers](https://microsoft.github.io/language-server-protocol/).
+It uses your own, if it is in your `PATH` and works. Otherwise it downloads most of
+them, for x86-64 and 64-bit Arm, each the first time that you open a file that needs
+it, with the [Node.js](https://nodejs.org/) that some need, and GCC's libatomic for
+that, as not every system has it. It asks you before the first, and downloads none if
+the connection is metered. They are checked against the SHA-256 that is in `servers`,
+and kept in `lsc/servers` in your cache directory.
 
 The servers also find where a symbol is defined, and where it is used: right-click it in
 the code, and choose Go to Definition or Find Usages. The menu has those once the
@@ -140,14 +131,14 @@ project's build files change, once you next open the folder. Without Podman, the
 server uses your own Java, from version 21, and does not import the project, so knows
 only the open file if there is a Maven or Gradle one, and otherwise all but libraries.
 
-Kotlin's server is downloaded for a container, which takes 1.2 GB, and is not
-included. It is JetBrains' own, which is not all open source, and is told not to send
+Kotlin's server is downloaded for a container, which takes 1.2 GB. It is
+JetBrains' own, which is not all open source, and is told not to send
 them anything. What is above of importing in Java is true of it too. With no project,
 or one that could not be imported, it knows all of the folder's Kotlin but no
 libraries other than its own, so it finds errors where others are used. It sees Java's
 code from Kotlin, but Java's server does not see Kotlin's.
 
-Ruby's server is downloaded for a container too, and is not included. It needs no more
+Ruby's server is downloaded for a container too. It needs no more
 than the source of the gems that `Gemfile.lock` says a project uses, so those are
 downloaded without running anything of the project's or theirs, and the server has no
 network. Without a `Gemfile.lock`, it knows only the folder's own code and Ruby's, and
@@ -156,7 +147,7 @@ what is not valid Ruby, and does not run a project's RuboCop. Without Podman, yo
 `ruby-lsp` is used if it is in your `PATH`, but knows no gems, as it would have to run
 the `Gemfile`.
 
-Scala's server, Metals, is downloaded for a container too, and is not included. What
+Scala's server, Metals, is downloaded for a container too. What
 is above of importing in Java is true of an `sbt` project: that runs what is in it,
 with the network. Metals has no need to compile Scala 2, but knows only what Scala 3
 was compiled to, so if the project has any, it is imported again whenever its code has
@@ -176,6 +167,13 @@ sudo dnf install gjs-tests
 git submodule update --init
 meson setup build
 meson test -C build
+```
+
+What the language servers find is tested with those that are there. To download the ones
+that the app would:
+
+```sh
+gjs -m test/get-servers.js
 ```
 
 Those in `test/integration` run the app in a real window, in a headless

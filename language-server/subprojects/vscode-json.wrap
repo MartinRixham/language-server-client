@@ -1,7 +1,0 @@
-[wrap-file]
-directory = vscode-json
-lead_directory_missing = true
-source_url = https://open-vsx.org/api/vscode/json-language-features/1.95.3/file/vscode.json-language-features-1.95.3.vsix
-source_filename = vscode.json-language-features-1.95.3.zip
-source_hash = 8436d6ffe294bfb93d517ca37c4913a40bb0e035883c7b6aed9daaf1a32f6b80
-patch_directory = vscode-json

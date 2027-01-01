@@ -1,0 +1,6 @@
+[wrap-file]
+directory = bash-language-server
+lead_directory_missing = true
+source_url = https://open-vsx.org/api/mads-hartmann/bash-ide-vscode/1.43.2/file/mads-hartmann.bash-ide-vscode-1.43.2.vsix
+source_filename = mads-hartmann.bash-ide-vscode-1.43.2.zip
+source_hash = 2eb16563ed946b801a45d3d298f0ca35a268d39656ea18f33062ff9d65fc04c2

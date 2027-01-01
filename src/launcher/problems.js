@@ -11,7 +11,7 @@ import { usageSnippets } from './usages.js';
 // What language servers find wrong in the open files, and where what is in them
 // is used and defined, and its type. `find` gives what starts a server, or null if there is none,
 // and `contain` what starts it in a container, as containServer does. Both can `get`
-// one that did not come with the app, once the user has given their `consent`, which
+// one that has to be downloaded, once the user has given their `consent`, which
 // is kept as downloadConsent does.
 export function problemApi(find = findServer, contain = containServer, {
     consent = { isGiven: () => false, give() { } }, get = download,

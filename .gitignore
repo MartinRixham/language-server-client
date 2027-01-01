@@ -11,6 +11,3 @@ repo/
 /grammar/*/
 !/grammar/packagefiles/
 /grammar/.wraplock
-/language-server/subprojects/*/
-!/language-server/subprojects/packagefiles/
-/language-server/subprojects/.wraplock

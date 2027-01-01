@@ -1,7 +1,0 @@
-[wrap-file]
-directory = vscode-css
-lead_directory_missing = true
-source_url = https://open-vsx.org/api/vscode/css-language-features/1.95.3/file/vscode.css-language-features-1.95.3.vsix
-source_filename = vscode.css-language-features-1.95.3.zip
-source_hash = d4352f98bcffb5f27f4efabe797f9ce78042ec07a4037113c21e9d41348ed114
-patch_directory = vscode-css

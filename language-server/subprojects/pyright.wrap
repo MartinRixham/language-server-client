@@ -1,7 +1,0 @@
-[wrap-file]
-directory = pyright
-lead_directory_missing = true
-source_url = https://registry.npmjs.org/pyright/-/pyright-1.1.414.tgz
-source_filename = pyright-1.1.414.tgz
-source_hash = bf5f473f6167c0d14175492c3263d783b4489a6956e1c06c18e15228e3a3fa42
-patch_directory = pyright

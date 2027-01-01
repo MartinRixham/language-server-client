@@ -15,12 +15,8 @@ const ANSWER_TIME = 10_000;
 
 const downloader = new Downloader();
 
-// Gives a server that did not come with the app, as Downloader's get does.
+// Gives a server that the app can download, as Downloader's get does.
 export const download = (server, user) => downloader.get(server, user);
-
-// The servers that come with the app, if it was built with them, which Meson downloads.
-// In the source they are links to those, so there may be none.
-const SERVERS = Gio.File.new_for_uri(import.meta.url).get_parent().resolve_relative_path('../servers').get_path();
 
 // Runs a command outside Flatpak's sandbox, where the compilers and packages are
 // that a server needs to understand the user's code.
@@ -35,23 +31,14 @@ const confine = (path) => ['setpriv', '--landlock-access', 'fs:execute',
 // What runs a command where the user's programs are.
 export const onHost = (argv) => (GLib.getenv('FLATPAK_ID') ? [...ON_HOST, ...argv] : argv);
 
-// Where the host has a file of the app's, given where the sandbox does.
-export function hostPath(path, info = '/.flatpak-info') {
-    const instance = new GLib.KeyFile();
-    instance.load_from_file(info, GLib.KeyFileFlags.NONE);
-
-    return path.replace(/^\/app(?=\/)/, () => instance.get_string('Instance', 'app-path'));
-}
-
-// What starts the copy of a server that is in `directory`, or null if it is not
-// there. `place` gives where a file is to what will run it.
-export function bundledCommand({ command, bundled, tools = {}, confined }, directory, arch, place = (path) => path) {
-    if (!bundled) return null;
+// What starts the copy of a server that is in `directory`, or null if it is not there.
+export function downloadedCommand({ command, downloaded, tools = {}, confined }, directory, arch) {
+    if (!downloaded) return null;
 
     const pathOf = (name) => GLib.build_filenamev([directory, name.replace('{arch}', arch)]);
     const runs = (path) => GLib.file_test(path, GLib.FileTest.IS_EXECUTABLE);
 
-    const server = pathOf(bundled);
+    const server = pathOf(downloaded);
     const node = pathOf('node-{arch}/bin/node');
     const script = server.endsWith('.js');
 
@@ -60,34 +47,29 @@ export function bundledCommand({ command, bundled, tools = {}, confined }, direc
     const variables = Object.entries(tools)
         .map(([variable, tool]) => [variable, pathOf(tool)])
         .filter(([, path]) => runs(path))
-        .map(([variable, path]) => `${variable}=${place(path)}`);
+        .map(([variable, path]) => `${variable}=${path}`);
 
     // Node needs this library, which not every system has.
     const libraries = pathOf('libatomic-{arch}');
 
     if (script && GLib.file_test(`${libraries}/libatomic.so.1`, GLib.FileTest.EXISTS)) {
-        variables.push(`LD_LIBRARY_PATH=${place(libraries)}`);
+        variables.push(`LD_LIBRARY_PATH=${libraries}`);
     }
 
     return [
         ...(variables.length ? ['env', ...variables] : []),
-        ...(confined ? confine(place(server)) : []),
-        ...(script ? [node, server] : [server]).map(place),
+        ...(confined ? confine(server) : []),
+        ...(script ? [node, server] : [server]),
         ...command.slice(1),
     ];
 }
 
-// Where the host has the program that is the app's own copy of a server, or the one that
-// was downloaded, or null if there is neither. `get` has it downloaded if it has to be.
-export async function bundledServer(server, get = () => download(server)) {
-    const name = server.bundled.replace('{arch}', await outputOf(['uname', '-m']));
-    const path = GLib.build_filenamev([SERVERS, name]);
+// Where the program is that the app has downloaded, or null if it has not. `get` has it
+// downloaded if it has to be.
+export async function downloadedServer(server, get = () => download(server)) {
+    if (!await get()) return null;
 
-    if (GLib.file_test(path, GLib.FileTest.IS_EXECUTABLE)) {
-        return GLib.getenv('FLATPAK_ID') ? hostPath(path) : path;
-    }
-
-    return await get() ? GLib.build_filenamev([DOWNLOADS, name]) : null;
+    return GLib.build_filenamev([DOWNLOADS, server.downloaded.replace('{arch}', await outputOf(['uname', '-m']))]);
 }
 
 // What has the user's own compiler run a server for a folder, or null if it is not
@@ -97,7 +79,7 @@ async function ownCommand(server, folder, get) {
     const [found] = (await outputOf(onHost(version)))?.match(/\d+/) ?? [];
     if (!(Number(found) >= atLeast)) return null;
 
-    const path = await bundledServer(server, get);
+    const path = await downloadedServer(server, get);
     if (!path) return null;
 
     const { built } = cacheOf(folder, 'own');
@@ -173,31 +155,24 @@ async function ownServer({ command: [program, ...args], confined, ownCommand: co
     return path && [...(confined ? confine(path) : []), ...(commandOf?.(path, folder) ?? [path]), ...args];
 }
 
-// What starts a server for a folder: the copy that came with the app, or else the
-// user's own, or else one that is downloaded, which `get` does if it has to. Null if
-// there is none.
+// What starts a server for a folder: the user's own, or else one that is downloaded,
+// which `get` does if it has to. Null if there is neither.
 //
 // The user's own can be anywhere, and need things that are hidden. If it does not work
 // isolated, one that is downloaded is better, and it is run as it is only without that.
 export async function findServer(server, folder, get = () => download(server)) {
     if (server.own) return ownCommand(server, folder, get);
 
-    const arch = await outputOf(['uname', '-m']);
-    const copyIn = async (directory, place) => {
-        const argv = bundledCommand(server, directory, arch, place);
-        return argv && onHost(await isolated(server, argv, folder, [place(directory)]) ?? argv);
-    };
-
-    const bundled = await copyIn(SERVERS, GLib.getenv('FLATPAK_ID') ? (path) => hostPath(path) : (path) => path);
-    if (bundled) return bundled;
-
     const own = await ownServer(server, folder);
-    if (!server.bundled) return own && onHost(own);
+    if (!server.downloaded) return own && onHost(own);
 
     const kept = own && await isolated(server, own, folder);
     if (own && await answers(onHost(kept ?? own))) return onHost(kept ?? own);
 
-    if (await get()) return copyIn(DOWNLOADS, (path) => path);
+    if (await get()) {
+        const argv = downloadedCommand(server, DOWNLOADS, await outputOf(['uname', '-m']));
+        return argv && onHost(await isolated(server, argv, folder, [DOWNLOADS]) ?? argv);
+    }
 
     return kept && await answers(onHost(own)) ? onHost(own) : null;
 }

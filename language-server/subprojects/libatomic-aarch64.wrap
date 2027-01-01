@@ -1,7 +1,0 @@
-[wrap-file]
-directory = libatomic-aarch64
-lead_directory_missing = true
-source_url = https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-ng-12.2.0-h607ecd0_19.tar.bz2
-source_filename = libgcc-ng-12.2.0-h607ecd0_19.tar.bz2
-source_hash = 0dd30553f6f38b011c9c81471a50f85e98a79e4dd672fdc1fc97904b54b5419b
-patch_directory = libatomic-aarch64

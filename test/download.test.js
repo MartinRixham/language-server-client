@@ -11,7 +11,7 @@ const read = (path) => new TextDecoder().decode(GLib.file_get_contents(path)[1])
 const exists = (path) => GLib.file_test(path, GLib.FileTest.EXISTS);
 
 describe('downloading a server', () => {
-    const SERVER = { name: 'Fake', command: ['tsc'], bundled: 'typescript-{arch}/lib/tsc' };
+    const SERVER = { name: 'Fake', command: ['tsc'], downloaded: 'typescript-{arch}/lib/tsc' };
 
     let directory;
     let arch;
@@ -138,7 +138,7 @@ source_hash = ${hash ?? sum}
         await publish(`libatomic-${arch}`, { 'lib/libatomic.so.1': 'atomic', 'lib/libgcc_s.so.1': '' });
 
         expect(await Promise.all(['css', 'json'].map((name) => downloader.get({
-            name, command: [name], bundled: `vscode-${name}/${name}.js`,
+            name, command: [name], downloaded: `vscode-${name}/${name}.js`,
         }, user)))).toEqual([true, true]);
         expect(requests.length).toBe(4);
         expect(exists(`${directory}/servers/node-${arch}/bin/node`)).toBe(true);

@@ -8,18 +8,18 @@ import { outputOf } from './process.js';
 Gio._promisify(Soup.Session.prototype, 'send_async');
 Gio._promisify(Gio.InputStream.prototype, 'read_bytes_async');
 
-// The language servers that do not come with the app are downloaded once they are
-// needed, if the user agrees. Meson's wraps say where from, and what is to be there,
-// as they do for a build that includes them. In the source this is a link to those.
-const WRAPS = Gio.File.new_for_uri(import.meta.url).get_parent().resolve_relative_path('../wraps').get_path();
+// The language servers are downloaded once they are needed, if the user agrees. These
+// say where from, and what is to be there, as Meson's wraps do. In the source this is a
+// link to them.
+const WRAPS = Gio.File.new_for_uri(import.meta.url).get_parent().resolve_relative_path('../servers').get_path();
 
 const CHUNK = 256 * 1024;
 
 // How long to wait for a site that says nothing, in seconds.
 const TIMEOUT = 60;
 
-// Where in what is downloaded the part is that the app looks for, as src/servers links
-// to it. A `*` is the only directory, which has the version in its name.
+// Where in what is downloaded the part is that the app looks for. A `*` is
+// the only directory, which has the version in its name.
 const INSIDE = {
     'bash-language-server': 'extension',
     'clangd-{arch}': '*',
@@ -49,12 +49,12 @@ async function run(...argv) {
 }
 
 // What a server is made of: itself, its tools, and Node if it is a script.
-function partsOf({ bundled, tools = {} }) {
-    const programs = [bundled, ...Object.values(tools)];
+function partsOf({ downloaded, tools = {} }) {
+    const programs = [downloaded, ...Object.values(tools)];
 
     return [
         ...programs.map((path) => path.split('/')[0]),
-        ...(bundled.endsWith('.js') ? ['node-{arch}', LIBATOMIC] : []),
+        ...(downloaded.endsWith('.js') ? ['node-{arch}', LIBATOMIC] : []),
     ];
 }
 
@@ -157,7 +157,7 @@ export class Downloader {
     // the `user` is given and agrees: { agrees, tell }. `agrees` gives a promise of
     // whether they do, and `tell` is called with what they are to know.
     async get(server, user = null) {
-        if (!server.bundled) return false;
+        if (!server.downloaded) return false;
 
         const arch = await outputOf(['uname', '-m']);
         const parts = partsOf(server).map((part) => {
@@ -240,8 +240,8 @@ export class Downloader {
     }
 
     // Not every zip says which of its files are.
-    #makeExecutable({ bundled, tools = {} }, arch) {
-        for (const program of [bundled, ...Object.values(tools)]) {
+    #makeExecutable({ downloaded, tools = {} }, arch) {
+        for (const program of [downloaded, ...Object.values(tools)]) {
             const path = join(this.#directory, program.replace('{arch}', arch));
 
             if (GLib.file_test(path, GLib.FileTest.IS_REGULAR) && !path.endsWith('.js')) {

@@ -1,0 +1,6 @@
+[wrap-file]
+directory = rust-analyzer-x86_64
+lead_directory_missing = true
+source_url = https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-28/rust-analyzer-linux-x64.vsix
+source_filename = rust-analyzer-2026-12-28-linux-x64.zip
+source_hash = 9edd00d1e91d670768a48b7db3994ec55342bddf91743fb53008cd066bfbee6d

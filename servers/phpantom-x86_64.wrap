@@ -1,0 +1,6 @@
+[wrap-file]
+directory = phpantom-x86_64
+lead_directory_missing = true
+source_url = https://github.com/PHPantom-dev/phpantom_lsp/releases/download/1.1.0/phpantom_lsp-x86_64-unknown-linux-gnu.tar.gz
+source_filename = phpantom_lsp-1.1.0-x86_64-unknown-linux-gnu.tar.gz
+source_hash = f374e72ebd51d5e991bb0e7e395ec3a49b3dc75f101e69e4743f908515e9d7e7

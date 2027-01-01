@@ -1,7 +1,7 @@
 # Compiles gopls, as Go publishes only its source, and releases it for Meson to
 # download. It looks for a new version each week, and does nothing if the latest is
 # released here already. To use one, put the checksums that it prints in
-# language-server/subprojects/gopls-*.wrap and in the Flatpak manifest.
+# servers/gopls-*.wrap.
 name: gopls
 
 on:

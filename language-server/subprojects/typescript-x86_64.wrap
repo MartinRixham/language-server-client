@@ -1,7 +1,0 @@
-[wrap-file]
-directory = typescript-x86_64
-lead_directory_missing = true
-source_url = https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-7.1.2.tgz
-source_filename = typescript-linux-x64-7.1.2.tgz
-source_hash = aebf2043dea481bfe914e5c5243c3cd988ab3b390a412340de0f96583938e866
-patch_directory = typescript-x86_64
