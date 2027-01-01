@@ -10,6 +10,12 @@ export class Editor {
 
     #current = null;
 
+    #saver;
+
+    constructor(saver) {
+        this.#saver = saver;
+    }
+
     async onBind(element) {
         element.innerHTML = await loadTemplate('html/editor.html');
     }
@@ -48,7 +54,9 @@ export class Editor {
     }
 
     // Closes every file, for another folder.
-    clear() {
+    openFolder(folder) {
+        this.#saver.openFolder(folder);
+
         if (this.#current) {
             this.#current.shown = false;
         }
@@ -56,6 +64,29 @@ export class Editor {
         this.#current = null;
         this.openFiles.splice(0, this.openFiles.length);
         this.hint = 'Choose a file to edit';
+    }
+
+    // Has changes save themselves once the user stops typing.
+    edited() {
+        this.#saver.edited(this.openFiles);
+    }
+
+    // Saves now what would save itself soon.
+    async flush() {
+        await this.#saver.flush(this.openFiles);
+    }
+
+    // Saves the file that is shown, if it has changes.
+    async save() {
+        if (this.#current) {
+            await this.#saver.save(this.#current);
+        }
+    }
+
+    // Whether there are no changes left that the user wants: they were
+    // saved, or the user chose to lose them.
+    async settle() {
+        return this.#saver.settle(this.openFiles);
     }
 
     focus() {

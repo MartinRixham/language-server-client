@@ -1,5 +1,6 @@
 import './fake-frontend.js';
 import { FakeElement } from './fake-element.js';
+import { Layout } from '../src/frontend/layout.js';
 import { Workspace } from '../src/frontend/workspace.js';
 
 const project = { path: '/project', name: 'project' };
@@ -24,6 +25,7 @@ describe('the workspace', () => {
     let calls;
     let closed;
     let header;
+    let layout;
     let workspace;
 
     // Gives the page what it waits for from the language servers.
@@ -38,7 +40,7 @@ describe('the workspace', () => {
 
     const shownFiles = () => [...workspace.editor.openFiles].filter((found) => found.shown).map((found) => found.path);
 
-    const toasts = () => [...workspace.toasts.shown].map((toast) => toast.title);
+    const toasts = () => [...layout.toasts.shown].map((toast) => toast.title);
 
     const open = async (path) => {
         await workspace.open(path, file(path).name);
@@ -109,12 +111,13 @@ describe('the workspace', () => {
             show: (name, modified) => { header.shown = [name, modified]; },
             showTrail: (...trail) => { header.trail = trail; },
         };
-        workspace = new Workspace(header);
+        layout = new Layout();
+        workspace = new Workspace(header, layout);
     });
 
     afterEach(() => {
         // Their timers would outlive the test.
-        workspace.toasts.dismissAll();
+        layout.toasts.dismissAll();
         globalThis.app = originalApp;
     });
 
@@ -164,7 +167,7 @@ describe('the workspace', () => {
         expect(after.focused).toBe(false);
 
         after.isConnected = false;
-        workspace.focus();
+        layout.main.focus();
         expect((await bind(opened)).focused).toBe(true);
     });
 
@@ -406,7 +409,7 @@ describe('the workspace', () => {
 
         it('writes nothing if there is no change, or no file', async () => {
             await workspace.save();
-            await new Workspace(header).save();
+            await new Workspace(header, new Layout()).save();
             expect(callsOf('writeFile')).toEqual([]);
         });
 
@@ -423,7 +426,7 @@ describe('the workspace', () => {
             api.writeFile = async (path, text, etag) => (etag === null ? { etag: 'written' } : { conflict: true });
             await workspace.save();
 
-            const [toast] = workspace.toasts.shown;
+            const [toast] = layout.toasts.shown;
             expect([toast.title, toast.buttonLabel]).toEqual(['a.txt has changed on disk', 'Overwrite']);
             expect(toast.timeout).toBe(0);
             expect(a.modified).toBe(true);
@@ -647,7 +650,7 @@ describe('the workspace', () => {
             opened.source().events.input({}, source);
             rightClick(4);
             choose([0, 1]);
-            expect(workspace.layout.main).toBe(workspace.usages);
+            expect(layout.main).toBe(workspace.usages);
             expect(workspace.usages.title).toBe('Usages of text');
             await settle();
 
@@ -662,7 +665,15 @@ describe('the workspace', () => {
             workspace.usages.snippets.list().events.click({ target: { closest: () => button }, detail: 0 });
             await settle();
             expect(shownFiles()).toEqual(['/project/b.txt']);
-            expect(workspace.layout.main).toBe(workspace.editor);
+            expect(layout.main).toBe(workspace.editor);
+        });
+
+        it('puts back the file tree and editor in place of anything else', () => {
+            layout.sidebar = {};
+            layout.main = workspace.usages;
+            workspace.showEditor();
+            expect(layout.sidebar).toBe(workspace.fileTree);
+            expect(layout.main).toBe(workspace.editor);
         });
 
         it('goes back to the file when they are closed', async () => {
@@ -671,7 +682,7 @@ describe('the workspace', () => {
             await settle();
             source.focused = false;
             workspace.usages.snippets.list().events.keydown({ key: 'Escape', preventDefault() { } });
-            expect(workspace.layout.main).toBe(workspace.editor);
+            expect(layout.main).toBe(workspace.editor);
             expect(source.focused).toBe(true);
         });
 
@@ -742,7 +753,7 @@ describe('the workspace', () => {
         it('lists the definitions if there are many', async () => {
             definedAt(['a.txt', 1, 0, 4], ['b.txt', 1, 5, 2]);
             await goToDefinition(1);
-            expect(workspace.layout.main).toBe(workspace.usages);
+            expect(layout.main).toBe(workspace.usages);
             expect(workspace.usages.title).toBe('Definitions of text');
             expect(shownFiles()).toEqual([path]);
         });
@@ -751,7 +762,7 @@ describe('the workspace', () => {
             await goToDefinition(1);
             expect(toasts()).toEqual(['No definition of text found']);
 
-            workspace.toasts.dismissAll();
+            layout.toasts.dismissAll();
             api.findDefinitions = async () => { throw new Error('It has gone'); };
             await goToDefinition(1);
             expect(toasts()).toEqual(['It has gone']);
@@ -773,10 +784,10 @@ describe('the workspace', () => {
             const matches = {};
             api.findDefinitions = () => slow.promise;
             await goToDefinition(1);
-            workspace.layout.main = matches;
+            layout.main = matches;
             slow.resolve({ files: [], more: false });
             await settle();
-            expect(workspace.layout.main).toBe(matches);
+            expect(layout.main).toBe(matches);
             expect(toasts()).toEqual([]);
         });
     });
@@ -934,7 +945,7 @@ describe('the workspace', () => {
             workspace.undo();
             workspace.redo();
             expect(source.value).toBe(value);
-            expect(() => new Workspace(header).undo()).not.toThrow();
+            expect(() => new Workspace(header, new Layout()).undo()).not.toThrow();
         });
     });
 
@@ -1013,7 +1024,7 @@ describe('the workspace', () => {
             // One toast shows at a time.
             for (const expected of [['a.txt: Disk full'], ['a.txt: Disk full'], []]) {
                 expect(toasts()).toEqual(expected);
-                workspace.toasts.shown[0]?.dismiss();
+                layout.toasts.shown[0]?.dismiss();
             }
         });
 

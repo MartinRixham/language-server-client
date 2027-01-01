@@ -1,8 +1,5 @@
-import { ToastOverlay } from './lib/toast-overlay.js';
-
 import { Editor } from './editor.js';
 import { FileTree } from './file-tree.js';
-import { Layout } from './layout.js';
 import { split } from './matches.js';
 import { OpenFile } from './open-file.js';
 import { ProblemChecker } from './problem-checker.js';
@@ -13,19 +10,17 @@ import { Usages } from './usages.js';
 
 export class Workspace {
 
-    toasts = new ToastOverlay();
-
     fileTree = new FileTree((path, name) => this.open(path, name), (error) => this.#report(error),
         (path, name) => this.revert(path, name));
 
     usages = new Usages(
         new SnippetList((path, name, place) => this.open(path, name, place), () => this.#closeUsages()));
 
-    editor = new Editor();
-
-    layout = new Layout(this.fileTree, this.editor, this.toasts);
+    editor;
 
     #header;
+
+    #layout;
 
     // The file chosen last, which may still be loading.
     #wanted = null;
@@ -37,11 +32,15 @@ export class Workspace {
 
     #problems = new ProblemChecker((path, severity) => this.fileTree.setProblem(path, severity));
 
-    #saver = new Saver(this.editor, this.toasts, (file, overwritten) => this.#refreshSaved(file, overwritten),
-        (error, name) => this.#report(error, name));
-
-    constructor(header) {
+    // Shows its file tree and editor in the layout.
+    constructor(header, layout) {
         this.#header = header;
+        this.#layout = layout;
+        this.editor = new Editor(
+            new Saver(layout.toasts, (file, overwritten) => this.#refreshSaved(file, overwritten),
+                (error, name) => this.#report(error, name)));
+        layout.sidebar = this.fileTree;
+        layout.main = this.editor;
     }
 
     // Opens the folder used last time.
@@ -84,7 +83,7 @@ export class Workspace {
         try {
             const folder = await app.api.call('chooseFolder');
 
-            if (folder && await this.#saver.settle()) {
+            if (folder && await this.editor.settle()) {
                 await this.#openFolder(folder);
             }
         }
@@ -95,9 +94,8 @@ export class Workspace {
 
     async #openFolder(folder) {
         this.#wanted = null;
-        this.#saver.openFolder(folder);
         this.#trail.clear();
-        this.editor.clear();
+        this.editor.openFolder(folder);
         this.#showCurrent();
         this.#problems.openFolder(folder.path);
         this.#filesChanged();
@@ -150,12 +148,6 @@ export class Workspace {
         return true;
     }
 
-    // Gives the focus to the usages, if they are shown, or else to the file being
-    // edited, if any.
-    focus() {
-        this.layout.main.focus();
-    }
-
     #findUsages(file, symbol, line, column) {
         this.#lookups++;
         this.usages.find(symbol, this.fileTree.path, () => this.#problems.findUsages(file, line, column));
@@ -179,7 +171,7 @@ export class Workspace {
 
         // The user has asked for something else, or gone elsewhere, meanwhile.
         if (lookup !== this.#lookups || wanted !== this.#wanted || file !== this.editor.current
-            || this.layout.main !== this.editor) return;
+            || this.#layout.main !== this.editor) return;
 
         if (error) {
             this.#report(error);
@@ -190,7 +182,7 @@ export class Workspace {
             snippets.flatMap(({ matches }) => matches.map((match) => ({ name, match }))));
 
         if (!places.length) {
-            this.toasts.addToast(`No definition of ${symbol} found`);
+            this.#layout.toasts.addToast(`No definition of ${symbol} found`);
         }
         else if (places.length > 1) {
             this.usages.show(`Definitions of ${symbol}`, found, this.fileTree.path);
@@ -205,15 +197,24 @@ export class Workspace {
         }
     }
 
+    // Shows the file tree and the editor, in place of anything else.
+    showEditor() {
+        if (this.#layout.sidebar !== this.fileTree) {
+            this.#layout.sidebar = this.fileTree;
+        }
+
+        this.#showMain(this.editor);
+    }
+
     #closeUsages() {
         this.#showMain(this.editor);
-        this.focus();
+        this.editor.focus();
     }
 
     // Leaves it alone if it is there already, as it would be made anew.
     #showMain(main) {
-        if (this.layout.main !== main) {
-            this.layout.main = main;
+        if (this.#layout.main !== main) {
+            this.#layout.main = main;
         }
     }
 
@@ -273,12 +274,12 @@ export class Workspace {
 
     #fileEdited(file) {
         this.#problems.edited(file);
-        this.#saver.edited();
+        this.editor.edited();
     }
 
     // Saves now what would save itself soon.
     async flush() {
-        await this.#saver.flush();
+        await this.editor.flush();
     }
 
     // Has the launcher keep the window open if there are changes to lose.
@@ -288,19 +289,19 @@ export class Workspace {
 
     // Not in a file that is out of sight.
     undo() {
-        if (this.layout.main === this.editor) {
+        if (this.#layout.main === this.editor) {
             this.editor.undo();
         }
     }
 
     redo() {
-        if (this.layout.main === this.editor) {
+        if (this.#layout.main === this.editor) {
             this.editor.redo();
         }
     }
 
     async save() {
-        await this.#saver.save();
+        await this.editor.save();
     }
 
     // Has git put a file or directory back to how it was last committed, if the
@@ -310,7 +311,7 @@ export class Workspace {
             if (!await app.api.call('askToRevert', name)) return;
 
             // Or changes still to be saved would come back after it.
-            await this.#saver.flush();
+            await this.editor.flush();
             await app.api.call('gitRevert', path);
         }
         catch (e) {
@@ -336,7 +337,7 @@ export class Workspace {
     }
 
     async close() {
-        if (await this.#saver.settle()) {
+        if (await this.editor.settle()) {
             await app.api.call('setModified', false);
             app.win.close();
         }
@@ -344,6 +345,6 @@ export class Workspace {
 
     #report(error, name) {
         const reason = error?.message ?? String(error);
-        this.toasts.addToast(name ? `${name}: ${reason}` : reason);
+        this.#layout.toasts.addToast(name ? `${name}: ${reason}` : reason);
     }
 }

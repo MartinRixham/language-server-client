@@ -5,6 +5,7 @@ describe('the editor', () => {
     let editor;
     let a;
     let b;
+    let saver;
 
     const fakeFile = (path, modified = false) => ({
         path, modified, shown: false, calls: [],
@@ -14,7 +15,19 @@ describe('the editor', () => {
     });
 
     beforeEach(() => {
-        editor = new Editor();
+        saver = {
+            calls: [],
+            openFolder(folder) { this.calls.push(['openFolder', folder]); },
+            edited(files) { this.calls.push(['edited', [...files]]); },
+            async flush(files) { this.calls.push(['flush', [...files]]); },
+            async save(file) { this.calls.push(['save', file]); },
+            async settle(files) {
+                this.calls.push(['settle', [...files]]);
+
+                return false;
+            },
+        };
+        editor = new Editor(saver);
         a = fakeFile('/project/src/a.js');
         b = fakeFile('/project/src-b.js', true);
         editor.add(a);
@@ -44,9 +57,27 @@ describe('the editor', () => {
         expect(editor.modifiedFiles).toEqual([b]);
     });
 
-    it('asks for a file once it is cleared', () => {
+    it('has its open files saved', async () => {
+        editor.edited();
+        await editor.flush();
+        expect(await editor.settle()).toBe(false);
+        expect(saver.calls).toEqual([['edited', [a, b]], ['flush', [a, b]], ['settle', [a, b]]]);
+    });
+
+    it('has only the file that is shown saved when asked to', async () => {
+        await editor.save();
+        expect(saver.calls).toEqual([]);
+
+        editor.show(b);
+        await editor.save();
+        expect(saver.calls).toEqual([['save', b]]);
+    });
+
+    it('closes its files and asks for another once a folder is opened', () => {
+        const folder = { repository: true };
         editor.show(a);
-        editor.clear();
+        editor.openFolder(folder);
+        expect(saver.calls).toEqual([['openFolder', folder]]);
         expect(editor.openFiles.length).toBe(0);
         expect(editor.current).toBe(null);
         expect(a.shown).toBe(false);

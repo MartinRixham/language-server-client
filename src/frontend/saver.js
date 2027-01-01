@@ -1,11 +1,11 @@
 // How long the user must stop typing for before changes save themselves.
 const AUTO_SAVE_DELAY = 1000;
 
-// Saves the editor's files: when the user asks, by themselves where that is safe,
-// and before they would be lost.
-export class Saver {
+const modified = (files) => [...files].filter((file) => file.modified);
 
-    #editor;
+// Saves the files it is given, where they have changes: when the user asks, by
+// themselves where that is safe, and before they would be lost.
+export class Saver {
 
     #toasts;
 
@@ -24,8 +24,7 @@ export class Saver {
 
     // onSaved(file, overwritten) is called once a file is saved, and
     // onError(error, name) if one could not be.
-    constructor(editor, toasts, onSaved, onError) {
-        this.#editor = editor;
+    constructor(toasts, onSaved, onError) {
         this.#toasts = toasts;
         this.#onSaved = onSaved;
         this.#onError = onError;
@@ -39,21 +38,21 @@ export class Saver {
         this.#unsaveable.clear();
     }
 
-    // Has changes save themselves once the user stops typing.
-    edited() {
+    // Has changes to the files save themselves once the user stops typing.
+    edited(files) {
         if (this.#autoSaves) {
             clearTimeout(this.#autoSaveTimer);
-            this.#autoSaveTimer = setTimeout(() => this.flush(), AUTO_SAVE_DELAY);
+            this.#autoSaveTimer = setTimeout(() => this.flush(files), AUTO_SAVE_DELAY);
         }
     }
 
     // Saves now what would save itself soon.
-    async flush() {
+    async flush(files) {
         if (!this.#autoSaves) return;
 
         clearTimeout(this.#autoSaveTimer);
 
-        for (const file of this.#editor.modifiedFiles) {
+        for (const file of modified(files)) {
             // Every pause in typing tries again, but only the first failure
             // is worth a toast.
             if (!await this.#save(file, false, this.#unsaveable.has(file))) {
@@ -62,10 +61,10 @@ export class Saver {
         }
     }
 
-    // Saves the file that is shown, if it has changes.
-    async save() {
-        if (this.#editor.current?.modified) {
-            await this.#save(this.#editor.current);
+    // Saves the file, if it has changes.
+    async save(file) {
+        if (file.modified) {
+            await this.#save(file);
         }
     }
 
@@ -91,10 +90,10 @@ export class Saver {
         return false;
     }
 
-    // Whether there are no changes left that the user wants: they were
+    // Whether the files have no changes left that the user wants: they were
     // saved, or the user chose to lose them.
-    async settle() {
-        if (!this.#editor.modifiedFiles.length) {
+    async settle(files) {
+        if (!modified(files).length) {
             return true;
         }
 
@@ -105,23 +104,23 @@ export class Saver {
         this.#settling = true;
 
         try {
-            await this.flush();
+            await this.flush(files);
 
             // Asks even so about any that could not save themselves, or there
             // would be no way to discard them.
-            const files = this.#editor.modifiedFiles;
+            const unsaved = modified(files);
 
-            if (!files.length) {
+            if (!unsaved.length) {
                 return true;
             }
 
-            const answer = await app.api.call('askToSave', files.map((file) => file.name));
+            const answer = await app.api.call('askToSave', unsaved.map((file) => file.name));
             if (answer === 'discard') return true;
             if (answer !== 'save') return false;
 
             let saved = true;
 
-            for (const file of files) {
+            for (const file of unsaved) {
                 saved = await this.#save(file) && saved;
             }
 
