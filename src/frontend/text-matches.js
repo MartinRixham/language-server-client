@@ -1,5 +1,4 @@
 import { mark } from './matches.js';
-import { SnippetList } from './snippet-list.js';
 
 // The code that matches.
 export class TextMatches {
@@ -12,9 +11,9 @@ export class TextMatches {
     // Whether the last of them is still under way.
     #busy = false;
 
-    // onOpen(path, name, { line, column, length }) opens a file at a match.
-    constructor(onOpen, onClose) {
-        this.snippets = new SnippetList(onOpen, onClose);
+    // `snippets` is the SnippetList to show it in.
+    constructor(snippets) {
+        this.snippets = snippets;
     }
 
     // Whether it finished, and was not cancelled. Until then what was found

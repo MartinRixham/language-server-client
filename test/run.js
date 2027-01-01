@@ -24,6 +24,7 @@ import './search.test.js';
 import './search-api.test.js';
 import './sidebar.test.js';
 import './sidebar-edge.test.js';
+import './snippet-list.test.js';
 import './symbol.test.js';
 import './text-matches.test.js';
 import './trail.test.js';

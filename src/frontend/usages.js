@@ -2,7 +2,6 @@ import { Binding } from './lib/datum/Datum.js';
 import { loadTemplate } from './lib/files.js';
 
 import { escape } from './highlight.js';
-import { SnippetList } from './snippet-list.js';
 
 // A snippet's lines as HTML, with each of its matches in a <mark>.
 export function markMatches({ line, lines, matches }) {
@@ -34,10 +33,9 @@ export class Usages {
     // How many times they were asked for, or closed.
     #finds = 0;
 
-    // onOpen(path, name, { line, column, length }) opens a file at a usage, and
-    // onClose() is called when the user closes this, with Escape.
-    constructor(onOpen, onClose) {
-        this.snippets = new SnippetList(onOpen, onClose);
+    // `snippets` is the SnippetList to show them in.
+    constructor(snippets) {
+        this.snippets = snippets;
     }
 
     async onBind(element) {

@@ -1,7 +1,9 @@
 import './fake-frontend.js';
+import { FakeSnippetList } from './fake-snippet-list.js';
 import { markMatches, Usages } from '../src/frontend/usages.js';
 
 describe('the usages', () => {
+    let snippets;
     let usages;
 
     const result = (more = false) => ({
@@ -16,7 +18,10 @@ describe('the usages', () => {
         more,
     });
 
-    beforeEach(() => { usages = new Usages(() => { }, () => { }); });
+    beforeEach(() => {
+        snippets = new FakeSnippetList();
+        usages = new Usages(snippets);
+    });
 
     it('are marked where the server says, not by their text', () => {
         expect(markMatches(result().files[0].snippets[0])).toBe('x\n<mark>a</mark>&lt;b; <mark>a</mark>');
@@ -26,19 +31,35 @@ describe('the usages', () => {
         const finding = usages.find('a', '/project', async () => result(true));
         expect(usages.title).toBe('Usages of a');
         expect(usages.shown).toBe(true);
-        expect(usages.snippets.html).toContain('Finding usages…');
+        expect(snippets.note).toBe('Finding usages…');
 
         await finding;
-        expect(usages.snippets.html).toContain('<h2>a.js <span class="directory">src</span></h2>');
-        expect(usages.snippets.html).toContain('There are more usages than are shown');
+        expect(snippets.shown).toEqual({
+            files: result().files,
+            folder: '/project',
+            marks: ['x\n<mark>a</mark>&lt;b; <mark>a</mark>'],
+            more: 'There are more usages than are shown',
+        });
+    });
+
+    it('have the focus only while they are shown', async () => {
+        usages.focus();
+        expect(snippets.focuses).toBe(0);
+
+        await usages.find('a', '/project', async () => result());
+        expect(snippets.focuses).toBe(1);
+
+        usages.close();
+        usages.focus();
+        expect(snippets.focuses).toBe(1);
     });
 
     it('say if there are none, or why they could not be found', async () => {
         await usages.find('a', '/project', async () => ({ files: [], more: false }));
-        expect(usages.snippets.html).toContain('No usages found');
+        expect(snippets.note).toBe('No usages found');
 
         await usages.find('a', '/project', async () => { throw new Error('It has gone'); });
-        expect(usages.snippets.html).toContain('It has gone');
+        expect(snippets.note).toBe('It has gone');
     });
 
     it('leave out what was found for a symbol before, or after closing', async () => {
@@ -47,12 +68,12 @@ describe('the usages', () => {
         await usages.find('b', '/project', async () => ({ files: [], more: false }));
         finish(result());
         await first;
-        expect(usages.snippets.html).toContain('No usages found');
+        expect(snippets.note).toBe('No usages found');
 
         const last = usages.find('a', '/project', async () => result());
         usages.close();
         await last;
         expect(usages.shown).toBe(false);
-        expect(usages.snippets.html).not.toContain('a.js');
+        expect(snippets.shown).toBe(null);
     });
 });

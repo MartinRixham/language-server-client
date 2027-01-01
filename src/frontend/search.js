@@ -1,6 +1,7 @@
 import { loadTemplate } from './lib/files.js';
 
 import { FileMatches } from './file-matches.js';
+import { SnippetList } from './snippet-list.js';
 import { TextMatches } from './text-matches.js';
 
 // Searches the workspace's folder. What it finds takes the workspace's place in
@@ -9,7 +10,8 @@ export class Search {
 
     fileMatches = new FileMatches((path, name) => this.#choose(path, name), () => this.close());
 
-    textMatches = new TextMatches((path, name, place) => this.#choose(path, name, place), () => this.close());
+    textMatches = new TextMatches(
+        new SnippetList((path, name, place) => this.#choose(path, name, place), () => this.close()));
 
     // The workspace's own, so that the side bar is as wide, and the user sees
     // what it reports.

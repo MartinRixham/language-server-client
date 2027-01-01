@@ -6,6 +6,7 @@ import { FileTree } from './file-tree.js';
 import { OpenFile } from './open-file.js';
 import { ProblemChecker } from './problem-checker.js';
 import { SidebarEdge } from './sidebar-edge.js';
+import { SnippetList } from './snippet-list.js';
 import { Trail } from './trail.js';
 import { Usages } from './usages.js';
 
@@ -23,7 +24,8 @@ export class Workspace {
 
     openFiles = [];
 
-    usages = new Usages((path, name, place) => this.open(path, name, place), () => this.#closeUsages());
+    usages = new Usages(
+        new SnippetList((path, name, place) => this.open(path, name, place), () => this.#closeUsages()));
 
     hint = 'Open a folder to start editing';
 

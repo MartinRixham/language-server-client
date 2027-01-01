@@ -18,7 +18,8 @@ export class SnippetList {
     // The { path, name, snippet } of each button.
     #found = [];
 
-    // onOpen(path, name, { line, column, length }) opens a file at a match.
+    // onOpen(path, name, { line, column, length }) opens a file at a match, and
+    // onClose() is called when the user closes this, with Escape.
     constructor(onOpen, onClose) {
         this.#onOpen = onOpen;
         this.#onClose = onClose;
