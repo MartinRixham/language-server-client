@@ -45,8 +45,11 @@ export class ProblemChecker {
         }
     }
 
-    // Checks a file, for the first time or because others may have changed.
+    // Checks a file, for the first time or because others may have changed. Does
+    // nothing if no folder is open, as a server needs one to look in.
     check(file) {
+        if (this.#folder === null) return;
+
         const check = this.#checks.get(file.path);
 
         if (check) {

@@ -76,6 +76,9 @@ install_data(wrapper, install_dir: get_option('bindir'), install_mode: 'rwxr-xr-
 install_data('data' / app_id + '.desktop', install_dir: get_option('datadir') / 'applications')
 install_data('data' / app_id + '.svg', install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps')
 
+# Which says what types of file each app opens.
+import('gnome').post_install(update_desktop_database: true)
+
 # The Jasmine runner that GJS is tested with, from gjs-tests or the GNOME SDK. It
 # exits with 0 even when a test fails, so the result has to come from its TAP.
 minijasmine = find_program('minijasmine',

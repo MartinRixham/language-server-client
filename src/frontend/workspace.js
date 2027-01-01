@@ -154,6 +154,51 @@ export class Workspace {
         }
     }
 
+    // Opens what the app is given from outside, each a { path, name }. A file is
+    // opened beside the folder that is open, if it is not in it, and a folder in
+    // place of that one.
+    async openFiles(given) {
+        const files = [];
+        const folders = [];
+
+        for (const { path, name } of given) {
+            if (path === null) {
+                this.#report('Not on this computer', name);
+                continue;
+            }
+
+            const folder = await app.api.call('folderAt', path);
+
+            if (folder) {
+                folders.push(folder);
+            }
+            else {
+                files.push({ path, name });
+            }
+        }
+
+        // Before the files, as it closes those of the folder before.
+        if (folders.length) {
+            await this.#changeFolder(folders[0]);
+        }
+
+        if (folders.length > 1) {
+            this.#layout.toasts.addToast('Only one folder can be open at a time');
+        }
+
+        for (const { path, name } of files) {
+            await this.open(path, name);
+        }
+    }
+
+    // Opening the same one again would only close its files.
+    async #changeFolder(folder) {
+        if (folder.path !== this.fileTree.path && await this.editor.settle()) {
+            app.api.call('keepFolder', folder.path);
+            await this.#openFolder(folder);
+        }
+    }
+
     async #openFolder(folder) {
         this.#wanted = null;
         this.#trail.clear();

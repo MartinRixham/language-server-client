@@ -40,6 +40,20 @@ meson install -C language-server/build
 lsc
 ```
 
+## Opening files
+
+Drop a folder on the window to work in it, or a file to open it beside the folder
+that is open. In Files, Open With offers the editor for folders and for most kinds of
+text, once it is installed, and `lsc` takes paths too:
+
+```sh
+lsc ~/project ~/notes.txt
+```
+
+If it is already running, they open in its window. A system where no other app is the
+default for folders, or for a kind of file, may take the editor to be it. To choose
+another, use Open With in Files, or `gio mime inode/directory org.gnome.Nautilus.desktop`.
+
 ## Language servers
 
 Errors and warnings are underlined in the code as you type, with what is wrong in

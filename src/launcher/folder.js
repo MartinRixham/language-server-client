@@ -54,6 +54,16 @@ export function folderApi(id) {
             return chosen;
         },
 
+        // { path, name, repository }, or null if there is no folder there.
+        folderAt(path) {
+            return GLib.file_test(path, GLib.FileTest.IS_DIR) ? describe(Gio.File.new_for_path(path)) : null;
+        },
+
+        // Has the folder be the one that lastFolder() gives.
+        keepFolder(path) {
+            save(path);
+        },
+
         // The folder chosen last, or null if there is none or it has gone.
         lastFolder() {
             const state = new GLib.KeyFile();

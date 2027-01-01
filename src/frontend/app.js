@@ -68,4 +68,8 @@ app.win.onState((state) => {
 });
 
 layout.restore();
-workspace.restore();
+// What the app was started with, if anything, opens over the last folder.
+workspace.restore().finally(() => app.files.onOpen((files) => {
+    search.close();
+    workspace.openFiles(files);
+}));

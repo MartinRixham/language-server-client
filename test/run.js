@@ -9,6 +9,7 @@ import './file-row.test.js';
 import './file-tree.test.js';
 import './files.test.js';
 import './find-server.test.js';
+import './folder.test.js';
 import './git.test.js';
 import './git-status.test.js';
 import './grammar.test.js';

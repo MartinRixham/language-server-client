@@ -76,6 +76,8 @@ describe('the workspace', () => {
         api = {
             lastFolder: async () => project,
             chooseFolder: async () => other,
+            folderAt: async (path) => [project, other].find((folder) => folder.path === path) ?? null,
+            keepFolder: async () => { },
             gitStatus: async () => [],
             gitVersions: async () => null,
             watchFolder: async () => { },
@@ -258,6 +260,74 @@ describe('the workspace', () => {
             expect(workspace.fileTree.folder).toBe('other');
             expect(callsOf('writeFile')).toEqual([]);
             expect(callsOf('setModified').at(-1)).toEqual([false]);
+        });
+    });
+
+    describe('opening what the app is given', () => {
+        const outside = file('/elsewhere/c.txt');
+
+        it('opens a folder in place of the one that is open, and keeps it for next time', async () => {
+            await workspace.restore();
+            await open('/project/a.txt');
+            await workspace.openFiles([other]);
+
+            expect(workspace.fileTree.folder).toBe('other');
+            expect(workspace.editor.openFiles.length).toBe(0);
+            expect(callsOf('keepFolder')).toEqual([['/other']]);
+        });
+
+        it('opens a file from elsewhere without changing the folder', async () => {
+            await workspace.restore();
+            await open('/project/a.txt');
+            await workspace.openFiles([outside]);
+
+            expect(workspace.fileTree.folder).toBe('project');
+            expect(shownFiles()).toEqual(['/elsewhere/c.txt']);
+            expect(openFile('/project/a.txt')).toBeDefined();
+        });
+
+        it('opens a file when there is no folder, without a language server', async () => {
+            await workspace.openFiles([outside]);
+            await settle();
+
+            expect(shownFiles()).toEqual(['/elsewhere/c.txt']);
+            expect(workspace.editor.message().visible()).toBe(false);
+            expect(callsOf('openDocument')).toEqual([]);
+        });
+
+        it('opens a folder before the files given with it', async () => {
+            await workspace.restore();
+            await workspace.openFiles([file('/other/a.txt'), other, file('/other/b.txt')]);
+
+            expect(workspace.fileTree.folder).toBe('other');
+            expect([...workspace.editor.openFiles].map(({ path }) => path)).toEqual(['/other/a.txt', '/other/b.txt']);
+            expect(shownFiles()).toEqual(['/other/b.txt']);
+        });
+
+        it('leaves the files of the folder open if it is given again', async () => {
+            await workspace.restore();
+            await open('/project/a.txt');
+            await workspace.openFiles([project]);
+            expect(shownFiles()).toEqual(['/project/a.txt']);
+        });
+
+        it('keeps the folder if the user cancels over unsaved changes', async () => {
+            await workspace.restore();
+            await type(await open('/project/a.txt'), 'changed');
+            await workspace.openFiles([other]);
+
+            expect(workspace.fileTree.folder).toBe('project');
+            expect(openFile('/project/a.txt').modified).toBe(true);
+            expect(callsOf('keepFolder')).toEqual([]);
+        });
+
+        it('says what it cannot open', async () => {
+            await workspace.restore();
+            await workspace.openFiles([{ path: null, name: 'far.txt' }, project, other]);
+            expect(layout.toasts.shown.length).toBeGreaterThan(0);
+            expect(toasts()).toEqual(['far.txt: Not on this computer']);
+            layout.toasts.shown[0].dismiss();
+            expect(toasts()).toEqual(['Only one folder can be open at a time']);
         });
     });
 
