@@ -19,7 +19,7 @@ import { iconApi } from '../../src/prakriti/icons.js';
 import { stringApi, stringsScript } from '../../src/prakriti/strings.js';
 import { AppWindow } from '../../src/prakriti/window.js';
 
-const ID = 'io.github.martinrixham.lsc.Test';
+const ID = 'io.github.martinrixham.language-server-client.Test';
 
 // How long the app must have asked the launcher for nothing to have settled.
 const QUIET = 300;

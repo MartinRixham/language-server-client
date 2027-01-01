@@ -68,5 +68,5 @@ jobs:
           mv /var/lib/flatpak.copy /var/lib/flatpak
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          bundle: io.github.martinrixham.lsc.flatpak
-          manifest-path: io.github.martinrixham.lsc.json
+          bundle: io.github.martinrixham.language-server-client.flatpak
+          manifest-path: io.github.martinrixham.language-server-client.json

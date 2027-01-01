@@ -6,7 +6,7 @@ project('lsc',
 
 gjs = find_program('gjs')
 
-app_id = 'io.github.martinrixham.lsc'
+app_id = 'io.github.martinrixham.language-server-client'
 datadir = get_option('prefix') / get_option('datadir')
 appdir = datadir / meson.project_name()
 

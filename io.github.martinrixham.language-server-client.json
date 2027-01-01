@@ -1,5 +1,5 @@
 {
-  "id": "io.github.martinrixham.lsc",
+  "id": "io.github.martinrixham.language-server-client",
   "runtime": "org.gnome.Platform",
   "runtime-version": "51",
   "sdk": "org.gnome.Sdk",

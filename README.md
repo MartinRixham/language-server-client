@@ -6,8 +6,8 @@ A language server client.
 Open the project in GNOME Builder and run it, or build the Flatpak:
 
 ```sh
-flatpak-builder --user --install --install-deps-from=flathub --force-clean build-dir io.github.martinrixham.lsc.json
-flatpak run io.github.martinrixham.lsc
+flatpak-builder --user --install --install-deps-from=flathub --force-clean build-dir io.github.martinrixham.language-server-client.json
+flatpak run io.github.martinrixham.language-server-client
 ```
 
 To run it without Flatpak you need GJS, GTK 4, libadwaita and WebKitGTK 6.0, and

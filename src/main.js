@@ -13,7 +13,7 @@ import { searchApi } from './launcher/search.js';
 import { sidebarApi } from './launcher/sidebar.js';
 import { FolderWatcher, watchApi } from './launcher/watch.js';
 
-const ID = 'io.github.martinrixham.lsc';
+const ID = 'io.github.martinrixham.language-server-client';
 
 const watcher = new FolderWatcher();
 
