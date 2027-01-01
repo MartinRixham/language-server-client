@@ -1,0 +1,51 @@
+# Compiles gopls, as Go publishes only its source, and releases it for Meson to
+# download. Push a tag to run it, such as gopls-v0.25.0 for that version, and then
+# put the checksums that it prints in language-server/subprojects/gopls-*.wrap and
+# in the Flatpak manifest.
+name: gopls
+
+on:
+  push:
+    tags: ['gopls-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.27.5
+          cache: false
+      - name: Compile
+        # Without cgo, so that it needs no particular libc.
+        env:
+          CGO_ENABLED: 0
+        run: |
+          version="${GITHUB_REF_NAME#gopls-}"
+          for arch in amd64 arm64; do
+            GOARCH="$arch" go install -trimpath "golang.org/x/tools/gopls@$version"
+          done
+
+          # Go puts those for another processor in a directory of their own.
+          bin="$(go env GOPATH)/bin"
+          install -D "$bin/gopls" gopls-x86_64/gopls
+          install -D "$bin/linux_arm64/gopls" gopls-aarch64/gopls
+
+          gopls-x86_64/gopls version | grep -F "$version"
+          for arch in x86_64 aarch64; do
+            gopls-x86_64/gopls licenses > "gopls-$arch/LICENSES.txt"
+            tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 \
+              -cJf "gopls-$version-linux-$arch.tar.xz" "gopls-$arch"
+          done
+          sha256sum ./*.tar.xz | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" ./*.tar.xz --repo "$GITHUB_REPOSITORY"
+          --verify-tag --latest=false --title "$GITHUB_REF_NAME"
+          --notes "gopls, compiled from its unchanged source for lsc to include."

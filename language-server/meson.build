@@ -19,3 +19,7 @@ endforeach
 foreach program : ['node', 'rust-analyzer', 'shellcheck', 'typescript']
   subproject(program + '-' + arch)
 endforeach
+# It is not published for Arm.
+if arch == 'x86_64'
+  subproject('clangd-x86_64')
+endif

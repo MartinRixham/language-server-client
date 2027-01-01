@@ -67,7 +67,7 @@ or other settings for `clangd`, and Rust files if there is no `Cargo.toml`, from
 | Rust                   | rust-analyzer, which needs your own Cargo                   |
 | Shell                  | bash-language-server, with ShellCheck                       |
 | JSON, CSS, SCSS        | Visual Studio Code's                                        |
-| C, C++                 | your own `clangd`, if it is in your `PATH`                  |
+| C, C++                 | clangd, or on Arm your own, if it is in your `PATH`         |
 | Go                     | your own `gopls`, if it is in your `PATH`                   |
 
 The Flatpak runs them on the host, outside its sandbox, where your compilers and

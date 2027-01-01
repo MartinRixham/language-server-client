@@ -1,8 +1,8 @@
 // The language servers, and the files each is for. `bundled` is where the copy is
 // that comes with the app, if one does, and `tools` where others are that it runs,
 // by the environment variable that tells it. A `command` that has none is the
-// user's own, which may not be installed: clangd is not published for every
-// processor, or gopls at all.
+// user's own, which may not be installed: gopls is not published as a program.
+// Nor is clangd for Arm, so there it is the user's own too.
 //
 // Opening a folder should not run what is in it, so none is here that does by
 // default, unless its options stop it.
@@ -38,6 +38,7 @@ const rustProject = (paths) => ({
 const SERVERS = [
     {
         command: ['clangd'],
+        bundled: 'clangd-{arch}/bin/clangd',
         languages: { c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hh: 'cpp', hpp: 'cpp', hxx: 'cpp' },
         project: {
             names: ['compile_commands.json', 'build/compile_commands.json', 'compile_flags.txt', '.clangd'],

@@ -50,6 +50,13 @@
         },
         {
           "type": "file",
+          "url": "https://github.com/clangd/clangd/releases/download/23.1.0/clangd-linux-23.1.0.zip",
+          "sha256": "e53b1a96196095faedb7642cf64964f7fb9ad4a0c1f00dd2c172a3d9dcbafdfd",
+          "dest": "subprojects/packagecache",
+          "only-arches": ["x86_64"]
+        },
+        {
+          "type": "file",
           "url": "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.xz",
           "sha256": "47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420",
           "dest": "subprojects/packagecache",
