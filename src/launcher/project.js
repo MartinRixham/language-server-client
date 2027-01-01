@@ -23,7 +23,7 @@ function hasAbove(directories, names) {
 
 // The paths of the files in a folder that match Git's patterns, without what
 // .gitignore leaves out. It need not be in a repository.
-async function filesIn(folder, patterns) {
+export async function filesIn(folder, patterns) {
     const git = GLib.find_program_in_path('git');
     if (!git) return [];
 

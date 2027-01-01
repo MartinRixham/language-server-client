@@ -4,7 +4,8 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
-import { cacheOf, containServer } from '../src/launcher/container.js';
+import { cacheOf } from '../src/launcher/cache.js';
+import { containServer } from '../src/launcher/container.js';
 import { findServer, outputOf } from '../src/launcher/find-server.js';
 import { serverFor } from '../src/launcher/language-servers.js';
 import { problemApi } from '../src/launcher/problems.js';
@@ -141,7 +142,7 @@ it('a Rust project in a container can change nothing outside, nor use the networ
     }
 
     const folder = GLib.Dir.make_tmp('lsc-XXXXXX');
-    const { own, packages, built } = cacheOf(folder);
+    const { own, packages, built } = cacheOf(folder, 'Rust');
     const api = problemApi(findServer, containServer);
 
     try {
@@ -175,6 +176,45 @@ it('a Rust project in a container can change nothing outside, nor use the networ
         api.stopServers();
         removeTree(Gio.File.new_for_path(folder));
         removeTree(Gio.File.new_for_path(own));
+    }
+}, INTERVAL * TRIES * 2);
+
+it('usages are found in Java, in a container', async () => {
+    const { server } = serverFor('A.java');
+    const { image, images } = server.container;
+
+    for (const each of [image, ...Object.values(images)]) {
+        if (await outputOf(['podman', 'image', 'exists', each]) === null) {
+            pending('there is no image of Java');
+            return;
+        }
+    }
+
+    const folder = GLib.Dir.make_tmp('lsc-XXXXXX');
+    const api = problemApi();
+
+    try {
+        const text = 'package p; class A { static int thing() { return 1; } }\n';
+        const path = `${folder}/src/p/A.java`;
+        GLib.mkdir_with_parents(`${folder}/src/p`, 0o700);
+        GLib.file_set_contents(path, text);
+        GLib.file_set_contents(`${folder}/src/p/B.java`, 'package p; class B { int b = A.thing(); }\n');
+        await api.openDocument(folder, path, 1, text);
+        let found = [];
+
+        for (let tries = 0; tries < TRIES && !found.includes('src/p/B.java'); tries++) {
+            const { files } = await api.findUsages(folder, path, 0, text.indexOf('thing'));
+            found = files.map(({ name }) => name);
+            await delay();
+        }
+
+        expect(found).toEqual(['src/p/A.java', 'src/p/B.java']);
+    }
+    finally {
+        api.stopServers();
+        await outputOf(['podman', 'rm', '--force', '--ignore', '--time=1', `lsc-${cacheOf(folder, 'Java').id}`]);
+        removeTree(Gio.File.new_for_path(folder));
+        removeTree(Gio.File.new_for_path(cacheOf(folder, 'Java').own));
     }
 }, INTERVAL * TRIES * 2);
 

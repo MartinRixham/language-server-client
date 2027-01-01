@@ -1,0 +1,7 @@
+[wrap-file]
+directory = jdtls
+lead_directory_missing = true
+source_url = https://download.eclipse.org/jdtls/milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz
+source_filename = jdt-language-server-1.64.0-202612071418.tar.gz
+source_hash = 3621cbc4649c676873676bfde8bcf07bf3ed08da19e04bd98ab8aff5debdf6fd
+patch_directory = jdtls

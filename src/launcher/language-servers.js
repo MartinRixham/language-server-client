@@ -1,3 +1,5 @@
+import { javaCommand, javaContainer, javaOptions, javaOptionsFor, MIN_JAVA } from './java.js';
+
 // The language servers, and the files each is for. `bundled` is where the copy is
 // that comes with the app, if one does, and `tools` where others are that it runs,
 // by the environment variable that tells it. A `command` that has none is the
@@ -20,6 +22,12 @@
 // path it is given, and `fetch` downloads the packages of the projects at those it
 // is given. That must not run anything of theirs, but the server can, as it is
 // kept in there.
+//
+// A server with a `command` in its container is a directory, which that runs, and so
+// does `own` with the user's own compiler. It may need what `imports` says: to be run
+// once with the network, which does run what is in the project. `sources` is how to
+// ask for the text of what is defined where there is no file, and `optionsFor` gives
+// more options from the path of the first open file.
 
 // As the server has it with no such file, except that it takes in the whole folder.
 const JS_PROJECT = {
@@ -47,7 +55,7 @@ const RUST = '1.101.0';
 
 const rustContainer = {
     name: 'Rust',
-    project: 'Cargo.toml',
+    projects: ['Cargo.toml'],
     lock: 'Cargo.lock',
     // Where rust-analyzer looks too.
     installed: 'PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin"; command -v cargo && command -v rustc',
@@ -119,6 +127,16 @@ const SERVERS = [
             options: rustProject,
         },
         container: rustContainer,
+    },
+    {
+        command: ['jdtls'],
+        bundled: 'jdtls',
+        languages: { java: 'java' },
+        options: javaOptions,
+        optionsFor: javaOptionsFor,
+        own: { version: ['java', '--version'], atLeast: MIN_JAVA, command: javaCommand },
+        container: javaContainer,
+        sources: { scheme: 'jdt', method: 'java/classFileContents' },
     },
     {
         command: ['gopls'],

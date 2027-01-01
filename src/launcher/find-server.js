@@ -1,6 +1,8 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
+import { cacheOf } from './cache.js';
+
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async');
 
 // The servers that come with the app, which Meson downloads. In the source they
@@ -74,9 +76,24 @@ export async function bundledServer({ bundled }) {
     return GLib.getenv('FLATPAK_ID') ? hostPath(path) : path;
 }
 
-// What starts a server: the app's own copy, or else the user's. Null if there is
-// neither.
-export async function findServer(server) {
+// What has the user's own compiler run a server for a folder, or null if it is not
+// there, or too old.
+async function ownCommand({ bundled, own: { version, atLeast, command } }, folder) {
+    const server = await bundledServer({ bundled });
+    const [found] = (server && await outputOf(onHost(version)))?.match(/\d+/) ?? [];
+    if (!(Number(found) >= atLeast)) return null;
+
+    const { built } = cacheOf(folder, 'own');
+    GLib.mkdir_with_parents(built, 0o700);
+
+    return onHost(command({ server, built }));
+}
+
+// What starts a server for a folder: the app's own copy, or else the user's. Null if
+// there is neither.
+export async function findServer(server, folder) {
+    if (server.own) return ownCommand(server, folder);
+
     const sandboxed = !!GLib.getenv('FLATPAK_ID');
     const bundled = bundledCommand(server, SERVERS, await outputOf(['uname', '-m']),
         sandboxed ? (path) => hostPath(path) : undefined);

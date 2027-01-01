@@ -1,6 +1,7 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
+import { LanguageClient } from '../src/launcher/language-client.js';
 import { serverFor } from '../src/launcher/language-servers.js';
 import { problemApi } from '../src/launcher/problems.js';
 import { removeTree } from './remove-tree.js';
@@ -15,6 +16,41 @@ it('knows the server and language of a file by its name', () => {
     expect(serverFor('tsconfig.build.json').language).toBe('jsonc');
     expect(serverFor('constructor')).toBe(null);
     expect(serverFor('a.txt')).toBe(null);
+});
+
+describe('what is defined in a library', () => {
+    let directory;
+    let client;
+    const place = { line: 0, column: 0 };
+
+    beforeEach(() => {
+        directory = GLib.Dir.make_tmp('lsc-XXXXXX');
+        client = new LanguageClient([GLib.find_program_in_path('gjs'), '-m', SERVER, 'library'], '/project', {}, () => { },
+            { sources: { scheme: 'fake', method: 'fake/text', directory: `${directory}/in` } });
+        client.open('/project/a.java', 'java', 1, 'bad');
+    });
+
+    afterEach(() => {
+        client.stop();
+        removeTree(Gio.File.new_for_path(directory));
+    });
+
+    it('is kept in a file, where the server can find more', async () => {
+        const [{ path }] = await client.findDefinitions('/project/a.java', place);
+        expect(path).toBe(`${directory}/in/a.jar/in it/Thing.java`);
+        expect(new TextDecoder().decode(GLib.file_get_contents(path)[1]))
+            .toBe('bad fake://contents/a.jar/in%20it/Thing.class?a=/b');
+        expect(client.keeps(path)).toBe(true);
+
+        client.open(path, 'java', 1, 'bad');
+        const [other] = await client.findDefinitions(path, place);
+        expect(other.path).toBe(`${directory}/in/a.jar/in/Other.java`);
+    });
+
+    it('is not kept anywhere else, whatever the server calls it', async () => {
+        expect(await client.findDefinitions('/project/a.java', { line: 1, column: 0 })).toEqual([]);
+        expect(GLib.file_test(`${directory}/in`, GLib.FileTest.EXISTS)).toBe(false);
+    });
 });
 
 describe('finding problems', () => {

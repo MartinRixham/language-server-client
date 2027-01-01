@@ -1,5 +1,6 @@
 import GLib from 'gi://GLib';
 
+import { SOURCES } from './cache.js';
 import { containServer } from './container.js';
 import { findServer } from './find-server.js';
 import { LanguageClient } from './language-client.js';
@@ -40,7 +41,8 @@ export function problemApi(find = findServer, contain = containServer) {
         stopWaiting();
     }
 
-    async function start(server, folder) {
+    // Starts a server for a folder, where the file at `path` is the first to be open.
+    async function start(server, folder, path) {
         const current = clients;
 
         try {
@@ -50,19 +52,21 @@ export function problemApi(find = findServer, contain = containServer) {
                     stopWaitingForNotices();
                 }
             });
-            const argv = contained?.argv ?? await find(server);
-            const project = contained?.guess ? { ...server.project, names: [] } : server.project;
+            const argv = contained?.argv ?? await find(server, folder);
+            const project = contained?.guess && server.project ? { ...server.project, names: [] } : server.project;
             const { options, file } = contained?.options ? contained
                 : argv ? await projectIn(folder, project) : {};
 
             // It may have been for a folder that is no longer open.
             if (!argv || current !== clients) return null;
 
-            const client = new LanguageClient(argv, folder, { ...server.options, ...options }, (path, version, problems) => {
+            const client = new LanguageClient(argv, contained?.folder ?? folder, {
+                ...server.options, ...options, ...server.optionsFor?.(path),
+            }, (checked, version, problems) => {
                 if (current === clients) {
-                    tell(path, version, problems);
+                    tell(checked, version, problems);
                 }
-            });
+            }, { sources: server.sources && { ...server.sources, directory: SOURCES } });
 
             if (file) {
                 client.provide(file.path, file.language, file.text);
@@ -104,7 +108,7 @@ export function problemApi(find = findServer, contain = containServer) {
             if (!found) return;
 
             if (!clients.has(found.server)) {
-                clients.set(found.server, start(found.server, folder));
+                clients.set(found.server, start(found.server, folder, path));
             }
 
             const client = await clientFor(path);
@@ -112,7 +116,8 @@ export function problemApi(find = findServer, contain = containServer) {
             if (client?.has(path)) {
                 client.pull(path);
             }
-            else {
+            // One that was made to read means nothing to another server.
+            else if (!path.startsWith(`${SOURCES}/`) || client?.keeps(path)) {
                 client?.open(path, found.language, version, text);
             }
         },

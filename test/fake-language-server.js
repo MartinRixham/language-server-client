@@ -1,7 +1,8 @@
 // A language server for the tests, run as a program: it finds a problem wherever
 // a file says "bad". Its argument is how: 'push' tells of them unasked, 'pull'
 // only when asked, and only the second time, and so with where "bad" is used or
-// defined, which is where it is first, 'list' tells
+// defined, which is where it is first, 'library' has that in a library, by names of
+// its own, or one that leads out of it, 'list' tells
 // of the files it has been given instead, 'die' exits at the text "die", and 'gone' exits at once.
 
 import Gio from 'gi://Gio';
@@ -56,6 +57,7 @@ const take = (uri, version, text) => {
 };
 
 const handlers = {
+    'fake/text': ({ uri }) => ({ result: `bad ${uri}` }),
     initialize: () => ({ result: { capabilities: mode === 'pull' ? {
         diagnosticProvider: {}, referencesProvider: true, definitionProvider: true,
     } : {} } }),
@@ -90,6 +92,13 @@ const handlers = {
             : { error: { code: 1, message: 'Nothing there' } };
     },
     'textDocument/definition': ({ textDocument: { uri }, position: { line } }) => {
+        if (mode === 'library') {
+            const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } };
+            const there = uri.startsWith('fake:') ? 'fake://contents/a.jar/in/Other.java?' : 'fake://contents/a.jar/in%20it/Thing.class?a=/b';
+
+            return { result: { uri: line ? 'fake://contents/a.jar/%2E%2E/Thing.class' : there, range } };
+        }
+
         const [{ range }] = find(uri);
 
         // The protocol has three forms for these.

@@ -65,11 +65,11 @@ function problemOf({ range, severity = 1, message, source }) {
 }
 
 // Takes either of the protocol's forms of a place in a file, Location and
-// LocationLink. The path is null if it is not in a file.
+// LocationLink, and gives its `uri` as well. The path is null if it is not in a file.
 function locationOf({ uri, range, targetUri = uri, targetSelectionRange = range }) {
     const { start, end } = targetSelectionRange;
 
-    return { path: pathOf(targetUri), start: placeOf(start), end: placeOf(end) };
+    return { uri: targetUri, path: pathOf(targetUri), start: placeOf(start), end: placeOf(end) };
 }
 
 // Talks to one language server, about the files open in one folder.
@@ -98,6 +98,20 @@ export class LanguageClient {
 
     #writing = Promise.resolve();
 
+    // How to ask for the text of what is defined where there is no file, if it can be,
+    // and where that is kept: { scheme, method, directory }.
+    #sources;
+
+    // What the server calls what is kept there, by path.
+    #kept = new Map();
+
+    #onNotification;
+
+    // Resolves when the server has gone.
+    gone;
+
+    #hasGone;
+
     // Whether it is to be asked for problems.
     #pulls = false;
 
@@ -107,8 +121,12 @@ export class LanguageClient {
     // `argv` starts the server. onProblems(path, version, problems) is called
     // with all there are in an open file, each { start, end, severity, message,
     // source }, where start and end are { line, column }, from 0. The version is
-    // the one they are of, as far as the server says.
-    constructor(argv, folder, options, onProblems) {
+    // the one they are of, as far as the server says. Any other notification is
+    // given to onNotification(method, params).
+    constructor(argv, folder, options, onProblems, { sources = null, onNotification = () => { } } = {}) {
+        this.#sources = sources;
+        this.#onNotification = onNotification;
+        this.gone = new Promise((resolve) => { this.#hasGone = resolve; });
         this.#folder = folder;
         this.#onProblems = onProblems;
 
@@ -161,6 +179,8 @@ export class LanguageClient {
 
     open(path, language, version, text) {
         this.#documents.set(path, { version, text, pushed: [], pulled: [] });
+        if (this.keeps(path)) return;
+
         this.#notify('textDocument/didOpen', {
             textDocument: { uri: uriOf(path), languageId: language, version, text },
         });
@@ -173,6 +193,17 @@ export class LanguageClient {
         this.#notify('textDocument/didOpen', {
             textDocument: { uri: uriOf(path), languageId: language, version: 1, text },
         });
+    }
+
+    // Whether a file is one that findDefinitions made, which the server has its own
+    // name for, and need not be told of.
+    keeps(path) {
+        return this.#kept.has(path);
+    }
+
+    // What the server answers to a request that is not one of the protocol's own.
+    request(method, params) {
+        return this.#request(method, params);
     }
 
     has(path) {
@@ -192,8 +223,10 @@ export class LanguageClient {
 
     // Where what is at a place in an open file is used, in any file, as
     // [{ path, start, end }], with its declaration.
-    findUsages(path, place) {
-        return this.#find('textDocument/references', path, place, { context: { includeDeclaration: true } });
+    async findUsages(path, place) {
+        const found = await this.#find('textDocument/references', path, place, { context: { includeDeclaration: true } });
+
+        return found.filter((location) => location.path !== null);
     }
 
     // Whether the server can find definitions, once it has started.
@@ -202,15 +235,46 @@ export class LanguageClient {
     }
 
     // Where what is at a place in an open file is defined, as findUsages gives it.
-    // There can be more than one, such as where an interface is extended.
-    findDefinitions(path, place) {
-        return this.#find('textDocument/definition', path, place);
+    // There can be more than one, such as where an interface is extended. If it is not
+    // in a file, one is made to read.
+    async findDefinitions(path, place) {
+        const found = await this.#find('textDocument/definition', path, place);
+
+        return (await Promise.all(found.map(async (location) => (
+            this.#isSource(location.uri) ? { ...location, path: await this.#keep(location.uri) } : location
+        )))).filter((location) => location.path !== null);
+    }
+
+    #isSource(uri) {
+        return !!this.#sources && uri.startsWith(`${this.#sources.scheme}:`);
+    }
+
+    // The path of a file with the text that the server has for a URI of its own, such
+    // as jdt://contents/library.jar/package/Name.class?more, or null if it has none.
+    async #keep(uri) {
+        const { method, directory } = this.#sources;
+        const names = uri.replace(/\?.*/s, '').split('/').slice(3).map(decodeURIComponent);
+
+        // The server may have run what is in the project, so is not to say where to write.
+        if (!names.length || names.some((name) => !name || name === '.' || name === '..' || /[/\0]/.test(name))) return null;
+
+        const { result } = await this.#request(method, { uri });
+        if (typeof result !== 'string') return null;
+
+        const path = GLib.build_filenamev([directory, ...names]).replace(/\.class$/, '.java');
+        GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o700);
+        GLib.file_set_contents(path, result);
+        // Changing it would do nothing.
+        GLib.chmod(path, 0o400);
+        this.#kept.set(path, uri);
+
+        return path;
     }
 
     async #find(method, path, { line, column }, params = {}) {
         for (let tries = 0; ; tries++) {
             const { result, error } = await this.#request(method, {
-                textDocument: { uri: uriOf(path) },
+                textDocument: { uri: this.#kept.get(path) ?? uriOf(path) },
                 position: { line, character: column },
                 ...params,
             });
@@ -226,13 +290,14 @@ export class LanguageClient {
 
             // One alone may not be in an array.
             return [result ?? []].flat()
-                .map(locationOf)
-                .filter((location) => location.path !== null);
+                .map(locationOf);
         }
     }
 
     change(path, version, text) {
         Object.assign(this.#documents.get(path), { version, text });
+        if (this.keeps(path)) return;
+
         this.#notify('textDocument/didChange', {
             textDocument: { uri: uriOf(path), version },
             contentChanges: [{ text }],
@@ -241,6 +306,8 @@ export class LanguageClient {
     }
 
     save(path) {
+        if (this.keeps(path)) return;
+
         this.#notify('textDocument/didSave', { textDocument: { uri: uriOf(path) } });
         this.pull(path);
     }
@@ -248,6 +315,8 @@ export class LanguageClient {
     // Asks for a file's problems, if the server does not give them unasked. They
     // can change with other files.
     async pull(path) {
+        if (this.keeps(path)) return;
+
         const document = this.#documents.get(path);
         const { version } = document;
 
@@ -275,7 +344,8 @@ export class LanguageClient {
         }
     }
 
-    // Has the server exit, and says no more.
+    // Has the server exit, and says no more. Resolves when it has done what it has to
+    // before that.
     async stop() {
         if (!this.running) return;
 
@@ -291,8 +361,9 @@ export class LanguageClient {
             }
         });
 
-        this.#request('shutdown', undefined);
+        const ready = this.#request('shutdown', undefined);
         this.#notify('exit', undefined);
+        await Promise.race([ready, this.gone]);
     }
 
     #report(path, { pushed, pulled }, version) {
@@ -367,6 +438,7 @@ export class LanguageClient {
         }
 
         this.#requests.clear();
+        this.#hasGone();
 
         if (failed) {
             for (const [path, { version }] of this.#documents) {
@@ -385,6 +457,9 @@ export class LanguageClient {
         }
         else if (message.method === 'textDocument/publishDiagnostics' && this.running) {
             this.#take(message.params);
+        }
+        else {
+            this.#onNotification(message.method, message.params);
         }
     }
 

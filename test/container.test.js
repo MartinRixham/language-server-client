@@ -20,8 +20,8 @@ describe('a server in a container', () => {
         write('made.toml');
         write('in/made.toml');
         write('in/src/a');
-        expect(projectsOf(`${folder}/in/src`, 'made.toml')).toEqual({ root: folder, projects: [`${folder}/in`] });
-        expect(projectsOf(`${folder}/in/src`, 'made.toml', folder))
+        expect(projectsOf(`${folder}/in/src`, ['made.toml'])).toEqual({ root: folder, projects: [`${folder}/in`] });
+        expect(projectsOf(`${folder}/in/src`, ['made.toml'], folder))
             .toEqual({ root: `${folder}/in`, projects: [`${folder}/in`] });
     });
 
@@ -29,7 +29,7 @@ describe('a server in a container', () => {
         write('a/made.toml');
         write('b/made.toml');
         write('c/d/made.toml');
-        const { root, projects } = projectsOf(folder, 'made.toml');
+        const { root, projects } = projectsOf(folder, ['made.toml']);
         expect(root).toBe(folder);
         expect(projects.toSorted()).toEqual([`${folder}/a`, `${folder}/b`]);
     });
@@ -45,8 +45,19 @@ describe('a server in a container', () => {
         expect(command.slice(-3)).toEqual(['--env=OUT=/built', 'image', '/server/server']);
     });
 
+    it('has the network only to import a project, and still cannot change it', () => {
+        const command = containerCommand({ image: 'image', images: { '/other': 'second' }, command: ({ server }) => ['run', server] }, {
+            id: 'x', server: '/app/server', root: '/project', packages: '/packages', built: '/built', library: null,
+        }, true);
+        expect(command).not.toContain('--network=none');
+        expect(command).toContain('--volume=/project:/project:O');
+        expect(command).toContain('--volume=/app/server:/server:ro');
+        expect(command).toContain('--mount=type=image,source=second,destination=/other');
+        expect(command.slice(-3)).toEqual(['image', 'run', '/server']);
+    });
+
     it('is not for one that needs none, or if there is no project, or a compiler', async () => {
-        const container = { project: 'made.toml', installed: 'true' };
+        const container = { projects: ['made.toml'], installed: 'true' };
         const tell = () => fail('told of it');
         expect(await containServer({}, folder, tell)).toBe(null);
         expect(await containServer({ container }, folder, tell)).toBe(null);

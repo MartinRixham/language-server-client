@@ -13,7 +13,7 @@ if arch not in ['x86_64', 'aarch64']
   error('There are no language servers to include for ' + arch)
 endif
 
-foreach server : ['bash-language-server', 'pyright', 'vscode-css', 'vscode-json']
+foreach server : ['bash-language-server', 'jdtls', 'pyright', 'vscode-css', 'vscode-json']
   subproject(server)
 endforeach
 foreach program : ['lua-language-server', 'node', 'phpantom', 'rust-analyzer', 'shellcheck', 'typescript']

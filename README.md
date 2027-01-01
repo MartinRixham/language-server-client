@@ -65,6 +65,7 @@ or other settings for `clangd`, and Rust files if there is no `Cargo.toml`, from
 | JavaScript, TypeScript | TypeScript                                                  |
 | Python                 | Pyright                                                     |
 | Rust                   | rust-analyzer, with your own Cargo or a container's         |
+| Java                   | Eclipse's jdtls, in a container or with your own Java 21    |
 | Shell                  | bash-language-server, with ShellCheck                       |
 | JSON, CSS, SCSS        | Visual Studio Code's                                        |
 | Lua                    | LuaLS's lua-language-server                                 |
@@ -86,6 +87,14 @@ metered, and then the packages that each project needs. They are kept in
 `lsc/containers` in your cache directory. In there it does run build scripts and
 macros, but they cannot use the network, or change your files. A project that asks
 for another version of Rust gets the container's all the same.
+
+Java's server runs in a container if you have Podman, even if you have Java, as it
+has to import a Maven or Gradle project, and that can run what is in it. Importing
+has the network, to download what the project needs, so what is in the project could
+then tell others of its code, but not of your other files. It is done again when the
+project's build files change, once you next open the folder. Without Podman, the
+server uses your own Java, from version 21, and does not import the project, so knows
+only the open file if there is a Maven or Gradle one, and otherwise all but libraries.
 
 ## Tests
 
