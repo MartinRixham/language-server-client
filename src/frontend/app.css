@@ -1,8 +1,4 @@
 :root {
-    /* As Prakriti means it to be. Its own has numbers in light-dark(), which
-     * takes only colours, so nothing that uses it shows, focus rings included. */
-    --accent:         light-dark(oklab(from var(--accent-bg) min(l, 0.5) a b),
-                                 oklab(from var(--accent-bg) max(l, 0.85) a b));
     --sidebar-bg:     light-dark(#ebebed, #2e2e32);
     --code-comment:   var(--fg-muted);
     --code-string:    light-dark(#1b7f4b, #8ff0a4);

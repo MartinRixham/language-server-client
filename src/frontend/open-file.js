@@ -1,8 +1,8 @@
 import { Binding } from './lib/datum/Datum.js';
 import { loadTemplate } from './lib/files.js';
 import { Menu } from './lib/menu.js';
+import { openContextMenu } from './lib/context-menu.js';
 
-import { openContextMenu } from './context-menu.js';
 import { loadHighlighter } from './grammar.js';
 import { highlight, languageOf } from './highlight.js';
 import { History } from './history.js';

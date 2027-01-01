@@ -2,8 +2,8 @@ import { Binding, Text } from './lib/datum/Datum.js';
 import { loadTemplate } from './lib/files.js';
 import { Menu } from './lib/menu.js';
 import { ToggleButton } from './lib/toggle-button.js';
+import { openContextMenu } from './lib/context-menu.js';
 
-import { openContextMenu } from './context-menu.js';
 import { DirectoryRow } from './directory-row.js';
 import { FileRow } from './file-row.js';
 import { canRevert, GitStatus } from './git-status.js';
