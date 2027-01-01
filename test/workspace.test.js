@@ -24,6 +24,9 @@ describe('the workspace', () => {
     let api;
     let calls;
     let closed;
+
+    // What the window is to ask before it closes, or null.
+    let confirmClose;
     let header;
     let layout;
     let workspace;
@@ -68,10 +71,18 @@ describe('the workspace', () => {
         opened.source().events.input({}, source);
     };
 
+    // Closes the window as Prakriti does, which asks first if it is to.
+    const close = async () => {
+        if (!confirmClose || await confirmClose()) {
+            closed++;
+        }
+    };
+
     beforeEach(() => {
         originalApp = globalThis.app;
         calls = [];
         closed = 0;
+        confirmClose = null;
 
         api = {
             lastFolder: async () => project,
@@ -91,7 +102,6 @@ describe('the workspace', () => {
             readFile: async (path) => ({ text: `text of ${path}`, etag: 'read' }),
             writeFile: async () => ({ etag: 'written' }),
             askToSave: async () => 'cancel',
-            setModified: async () => { },
             openDocument: async () => { },
             changeDocument: async () => { },
             saveDocument: async () => { },
@@ -116,7 +126,7 @@ describe('the workspace', () => {
                     return api[name](...args);
                 },
             },
-            win: { close: () => closed++ },
+            win: { confirmClose: (callback) => { confirmClose = callback; } },
         };
 
         header = {
@@ -259,7 +269,7 @@ describe('the workspace', () => {
 
             expect(workspace.fileTree.folder).toBe('other');
             expect(callsOf('writeFile')).toEqual([]);
-            expect(callsOf('setModified').at(-1)).toEqual([false]);
+            expect(confirmClose).toBeNull();
         });
     });
 
@@ -428,11 +438,11 @@ describe('the workspace', () => {
             a = await open('/project/a.txt');
         });
 
-        it('marks a changed file in the header, the tree and the launcher', async () => {
+        it('marks a changed file in the header and the tree, and has the window ask before it closes', async () => {
             await type(a, 'changed');
             expect(header.shown).toEqual(['a.txt', true]);
             expect(row(a.path).modified).toBe(true);
-            expect(callsOf('setModified').at(-1)).toEqual([true]);
+            expect(confirmClose).not.toBeNull();
         });
 
         it('unmarks it when the change is undone', async () => {
@@ -440,7 +450,7 @@ describe('the workspace', () => {
             await type(a, 'text of /project/a.txt');
             expect(header.shown).toEqual(['a.txt', false]);
             expect(row(a.path).modified).toBe(false);
-            expect(callsOf('setModified').at(-1)).toEqual([false]);
+            expect(confirmClose).toBeNull();
         });
 
         it('saves the current file', async () => {
@@ -449,7 +459,7 @@ describe('the workspace', () => {
             expect(callsOf('writeFile')).toEqual([[a.path, 'changed\n', 'read']]);
             expect(header.shown).toEqual(['a.txt', false]);
             expect(row(a.path).modified).toBe(false);
-            expect(callsOf('setModified').at(-1)).toEqual([false]);
+            expect(confirmClose).toBeNull();
         });
 
         it('leaves the other files\' changes unsaved', async () => {
@@ -460,7 +470,7 @@ describe('the workspace', () => {
 
             expect(callsOf('writeFile').map(([path]) => path)).toEqual([b.path]);
             expect(a.modified).toBe(true);
-            expect(callsOf('setModified').at(-1)).toEqual([true]);
+            expect(confirmClose).not.toBeNull();
         });
 
         it('leaves the header alone when a file that is not shown is saved', async () => {
@@ -1110,7 +1120,7 @@ describe('the workspace', () => {
 
         it('saves without asking before the window closes or the folder changes', async () => {
             await type(a, 'changed');
-            await workspace.close();
+            await close();
             expect(closed).toBe(1);
 
             await type(a, 'changed again');
@@ -1125,7 +1135,7 @@ describe('the workspace', () => {
             api.writeFile = async () => { throw new Error('Disk full'); };
             api.askToSave = async () => 'discard';
             await type(a, 'changed');
-            await workspace.close();
+            await close();
             await pause();
 
             expect(callsOf('askToSave')).toEqual([[['a.txt']]]);
@@ -1354,14 +1364,14 @@ describe('the workspace', () => {
         });
 
         it('closes the window without asking if nothing has changed', async () => {
-            await workspace.close();
+            await close();
             expect(callsOf('askToSave')).toEqual([]);
             expect(closed).toBe(1);
         });
 
         it('stays open if the user cancels', async () => {
             await type(a, 'changed');
-            await workspace.close();
+            await close();
             expect(callsOf('askToSave')).toEqual([[['a.txt']]]);
             expect(callsOf('writeFile')).toEqual([]);
             expect(closed).toBe(0);
@@ -1370,11 +1380,9 @@ describe('the workspace', () => {
         it('closes without saving if the user discards the changes', async () => {
             await type(a, 'changed');
             api.askToSave = async () => 'discard';
-            await workspace.close();
+            await close();
 
             expect(callsOf('writeFile')).toEqual([]);
-            // Or the launcher would keep the window open.
-            expect(callsOf('setModified').at(-1)).toEqual([false]);
             expect(closed).toBe(1);
         });
 
@@ -1382,7 +1390,7 @@ describe('the workspace', () => {
             await type(a, 'changed');
             await type(b, 'changed too');
             api.askToSave = async () => 'save';
-            await workspace.close();
+            await close();
 
             expect(callsOf('askToSave')).toEqual([[['a.txt', 'b.txt']]]);
             expect(callsOf('writeFile').map(([path, text]) => [path, text]))
@@ -1395,7 +1403,7 @@ describe('the workspace', () => {
             await type(b, 'changed too');
             api.askToSave = async () => 'save';
             api.writeFile = async (path) => (path === a.path ? { conflict: true } : { etag: 'written' });
-            await workspace.close();
+            await close();
 
             expect([a.modified, b.modified]).toEqual([true, false]);
             expect(toasts()).toEqual(['a.txt has changed on disk']);
@@ -1407,15 +1415,15 @@ describe('the workspace', () => {
             const answer = hold();
             api.askToSave = () => answer.promise;
 
-            const closing = workspace.close();
-            await workspace.close();
+            const closing = close();
+            await close();
             expect(callsOf('askToSave').length).toBe(1);
             answer.resolve('cancel');
             await closing;
             expect(closed).toBe(0);
 
             api.askToSave = async () => 'discard';
-            await workspace.close();
+            await close();
             expect(callsOf('askToSave').length).toBe(2);
             expect(closed).toBe(1);
         });

@@ -390,9 +390,9 @@ export class Workspace {
         await this.editor.flush();
     }
 
-    // Has the launcher keep the window open if there are changes to lose.
+    // Has the window ask before it closes if there are changes to lose.
     #filesChanged() {
-        app.api.call('setModified', this.editor.modifiedFiles.length > 0);
+        app.win.confirmClose(this.editor.modifiedFiles.length ? () => this.editor.settle() : null);
     }
 
     // Not in a file that is out of sight.
@@ -441,13 +441,6 @@ export class Workspace {
             catch (e) {
                 this.#report(e, file.name);
             }
-        }
-    }
-
-    async close() {
-        if (await this.editor.settle()) {
-            await app.api.call('setModified', false);
-            app.win.close();
         }
     }
 

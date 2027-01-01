@@ -53,7 +53,6 @@ app.actions.add('save', ['<Control>s'], () => workspace.save());
 app.actions.add('search', ['<Control>f'], () => search.open(workspace.fileTree.path));
 app.actions.add('undo', ['<Control>z'], unlessSearching(() => workspace.undo()));
 app.actions.add('redo', ['<Control><Shift>z', '<Control>y'], unlessSearching(() => workspace.redo()));
-app.actions.add('confirm-close', [], () => workspace.close());
 
 // The user may be back from running git, or changing files, elsewhere.
 let focused = false;

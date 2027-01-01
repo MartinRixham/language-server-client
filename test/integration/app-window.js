@@ -62,7 +62,7 @@ export class TestWindow {
             stringsScript({}, {}) + new TextDecoder().decode(bridge));
         await loaded(this.#window.view);
         // The last of the actions that the page adds as it starts.
-        await waitFor(() => this.#window.win.lookup_action('confirm-close'), 'the page to start');
+        await waitFor(() => this.#window.win.lookup_action('redo'), 'the page to start');
         await this.setFocused(true);
     }
 
