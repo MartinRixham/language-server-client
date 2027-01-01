@@ -64,7 +64,7 @@ or other settings for `clangd`, and Rust files if there is no `Cargo.toml`, from
 |------------------------|-------------------------------------------------------------|
 | JavaScript, TypeScript | TypeScript                                                  |
 | Python                 | Pyright                                                     |
-| Rust                   | rust-analyzer, which needs your own Cargo                   |
+| Rust                   | rust-analyzer, with your own Cargo or a container's         |
 | Shell                  | bash-language-server, with ShellCheck                       |
 | JSON, CSS, SCSS        | Visual Studio Code's                                        |
 | Lua                    | LuaLS's lua-language-server                                 |
@@ -75,9 +75,17 @@ or other settings for `clangd`, and Rust files if there is no `Cargo.toml`, from
 The Flatpak runs them on the host, outside its sandbox, where your compilers and
 packages are. For that it has permission to run any command there. `rust-analyzer`
 is told not to run build scripts or macros, as opening a folder should not run
-what is in it, so it can miss some errors. Likewise, `lua-language-server` is told not
+what is in it, so it can miss some errors, except in a container. Likewise, `lua-language-server` is told not
 to load a project's plugins, and PHPantom, which would run a project's own PHPStan
 and the like, is kept by Landlock from running any other program.
+
+If you open a Rust file in a project that has a `Cargo.toml`, and have no Cargo,
+`rust-analyzer` runs in a container, if you have [Podman](https://podman.io/). The
+first time, that downloads Rust, which takes about 1 GB, unless the connection is
+metered, and then the packages that each project needs. They are kept in
+`lsc/containers` in your cache directory. In there it does run build scripts and
+macros, but they cannot use the network, or change your files. A project that asks
+for another version of Rust gets the container's all the same.
 
 ## Tests
 

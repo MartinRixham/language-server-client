@@ -114,6 +114,18 @@ describe('finding problems', () => {
         expect(started).toBe(1);
     });
 
+    it('starts a server in a container if it is to, and tells of it', async () => {
+        const argv = [GLib.find_program_in_path('gjs'), '-m', SERVER, 'push'];
+        api = problemApi(() => fail('looked for another'), async (server, folder, tell) => {
+            tell(`for ${folder}`);
+
+            return { argv, options: {} };
+        });
+        api.openDocument('/project', path, 1, 'bad');
+        expect(await api.nextNotices()).toEqual(['for /project']);
+        expect((await problemsOf(1)).length).toBe(1);
+    });
+
     it('finds usages, in the text as it is changed, if the server can', async () => {
         use('pull');
         api.openDocument('/project', path, 1, 'bad\n');

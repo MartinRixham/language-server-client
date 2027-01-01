@@ -13,6 +13,13 @@
 // server if there is none of its `names`, without writing anything: a `file` to
 // give it as if it were there, or `options` from the paths of those that match
 // Git's `patterns`.
+//
+// `container` is for one that needs a compiler, which the user may not have: see
+// container.js. If what is `installed` fails and there is a `project` file, the
+// server runs in `image`. First, `library` copies the language's own source to the
+// path it is given, and `fetch` downloads the packages of the projects at those it
+// is given. That must not run anything of theirs, but the server can, as it is
+// kept in there.
 
 // As the server has it with no such file, except that it takes in the whole folder.
 const JS_PROJECT = {
@@ -35,6 +42,37 @@ const clangProject = (paths) => ({
 const rustProject = (paths) => ({
     linkedProjects: [{ crates: paths.map((path) => ({ root_module: path, edition: '2021', deps: [] })) }],
 });
+
+const RUST = '1.101.0';
+
+const rustContainer = {
+    name: 'Rust',
+    project: 'Cargo.toml',
+    lock: 'Cargo.lock',
+    // Where rust-analyzer looks too.
+    installed: 'PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin"; command -v cargo && command -v rustc',
+    image: `docker.io/library/rust:${RUST}-slim`,
+    library: 'rustup component add rust-src && rm -rf "$1.part"'
+        + ' && cp -r "$(rustc --print sysroot)/lib/rustlib/src/rust" "$1.part" && mv -T "$1.part" "$1"',
+    // Cargo reads settings, which can name programs to run, from the directory it is
+    // in, and that is not the project.
+    fetch: 'for project; do cargo fetch --manifest-path "$project/Cargo.toml" || failed=1; done; [ -z "$failed" ]',
+    variables: ({ packages, built, lock }) => ({
+        CARGO_HOME: packages,
+        CARGO_TARGET_DIR: built,
+        // Whatever version the project asks for, as it has no other.
+        RUSTUP_TOOLCHAIN: RUST,
+        ...(lock && { CARGO_RESOLVER_LOCKFILE_PATH: lock }),
+    }),
+    options: ({ library }) => ({
+        cargo: {
+            buildScripts: { enable: true },
+            sysrootSrc: `${library}/library`,
+            extraEnv: { CARGO_NET_OFFLINE: 'true' },
+        },
+        procMacro: { enable: true },
+    }),
+};
 
 const SERVERS = [
     {
@@ -80,6 +118,7 @@ const SERVERS = [
             patterns: [':(glob)**/main.rs', ':(glob)**/lib.rs'],
             options: rustProject,
         },
+        container: rustContainer,
     },
     {
         command: ['gopls'],

@@ -17,7 +17,13 @@ const ON_HOST = ['flatpak-spawn', '--host', '--watch-bus', '--directory=/'];
 const confine = (path) => ['setpriv', '--landlock-access', 'fs:execute',
     '--landlock-rule', `path-beneath:execute:${path}`];
 
-async function outputOf(argv) {
+// What runs a command where the user's programs are.
+export const onHost = (argv) => (GLib.getenv('FLATPAK_ID') ? [...ON_HOST, ...argv] : argv);
+
+// What a command prints, or null if it fails, or is not there.
+export async function outputOf(argv) {
+    if (!GLib.find_program_in_path(argv[0])) return null;
+
     const process = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
     const [output] = await process.communicate_utf8_async(null, null);
 
@@ -57,6 +63,15 @@ export function bundledCommand({ command, bundled, tools = {}, confined }, direc
         ...(script ? [node, server] : [server]).map(place),
         ...command.slice(1),
     ];
+}
+
+// Where the host has the program that is the app's own copy of a server, or null if
+// there is none.
+export async function bundledServer({ bundled }) {
+    const path = GLib.build_filenamev([SERVERS, bundled.replace('{arch}', await outputOf(['uname', '-m']))]);
+    if (!GLib.file_test(path, GLib.FileTest.IS_EXECUTABLE)) return null;
+
+    return GLib.getenv('FLATPAK_ID') ? hostPath(path) : path;
 }
 
 // What starts a server: the app's own copy, or else the user's. Null if there is

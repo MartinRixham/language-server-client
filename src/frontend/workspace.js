@@ -33,7 +33,8 @@ export class Workspace {
     // How many times the user asked where a symbol is used or defined.
     #lookups = 0;
 
-    #problems = new ProblemChecker((path, severity) => this.fileTree.setProblem(path, severity));
+    #problems = new ProblemChecker((path, severity) => this.fileTree.setProblem(path, severity),
+        (notice) => this.#layout.toasts.addToast(notice));
 
     // Shows its file tree and editor in the layout.
     constructor(header, layout) {

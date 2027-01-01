@@ -18,10 +18,14 @@ export class ProblemChecker {
 
     #onChecked;
 
+    #onNotice;
+
     // onChecked(path, severity) is called with that of the worst problem in a
-    // file, or null if it has none, each time a server has looked.
-    constructor(onChecked) {
+    // file, or null if it has none, each time a server has looked, and
+    // onNotice(text) with what the user is to know of the servers.
+    constructor(onChecked, onNotice) {
         this.#onChecked = onChecked;
+        this.#onNotice = onNotice;
     }
 
     // Forgets the files of any folder before.
@@ -37,6 +41,7 @@ export class ProblemChecker {
         if (!this.#listening) {
             this.#listening = true;
             this.#listen();
+            this.#listenForNotices();
         }
     }
 
@@ -130,6 +135,15 @@ export class ProblemChecker {
         }
 
         this.#listening = false;
+    }
+
+    async #listenForNotices() {
+        for (;;) {
+            const notices = await this.#call('nextNotices');
+            if (!notices) break;
+
+            notices.forEach((notice) => this.#onNotice(notice));
+        }
     }
 
     #show(path, version, problems) {

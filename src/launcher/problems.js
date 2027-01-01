@@ -1,5 +1,6 @@
 import GLib from 'gi://GLib';
 
+import { containServer } from './container.js';
 import { findServer } from './find-server.js';
 import { LanguageClient } from './language-client.js';
 import { serverFor } from './language-servers.js';
@@ -7,8 +8,9 @@ import { projectIn } from './project.js';
 import { usageSnippets } from './usages.js';
 
 // What language servers find wrong in the open files, and where what is in them
-// is used and defined. `find` gives what starts a server, or null if there is none.
-export function problemApi(find = findServer) {
+// is used and defined. `find` gives what starts a server, or null if there is none,
+// and `contain` what starts it in a container, as containServer does.
+export function problemApi(find = findServer, contain = containServer) {
     // A promise of the client for each server that a file has needed, or of null
     // if there is none.
     let clients = new Map();
@@ -18,6 +20,15 @@ export function problemApi(find = findServer) {
 
     // Gives them to the page, if it is waiting for any.
     let deliver = null;
+
+    // What the user is still to be told, and what gives the page that.
+    let notices = [];
+    let deliverNotices = null;
+
+    function stopWaitingForNotices() {
+        deliverNotices?.();
+        deliverNotices = null;
+    }
 
     function stopWaiting() {
         deliver?.();
@@ -33,8 +44,16 @@ export function problemApi(find = findServer) {
         const current = clients;
 
         try {
-            const argv = await find(server);
-            const { options, file } = argv ? await projectIn(folder, server.project) : {};
+            const contained = await contain(server, folder, (notice) => {
+                if (current === clients) {
+                    notices.push(notice);
+                    stopWaitingForNotices();
+                }
+            });
+            const argv = contained?.argv ?? await find(server);
+            const project = contained?.guess ? { ...server.project, names: [] } : server.project;
+            const { options, file } = contained?.options ? contained
+                : argv ? await projectIn(folder, project) : {};
 
             // It may have been for a folder that is no longer open.
             if (!argv || current !== clients) return null;
@@ -162,11 +181,27 @@ export function problemApi(find = findServer) {
             return found;
         },
 
+        // Waits until there is something to tell the user of the servers, and then
+        // gives it, as an array of text.
+        async nextNotices() {
+            stopWaitingForNotices();
+
+            if (!notices.length) {
+                await new Promise((resolve) => { deliverNotices = resolve; });
+            }
+
+            const found = notices;
+            notices = [];
+
+            return found;
+        },
+
         // Closes every document, and stops the servers.
         stopServers() {
             const stopping = clients;
             clients = new Map();
             news.clear();
+            notices = [];
 
             for (const client of stopping.values()) {
                 client.then((started) => started?.stop());
