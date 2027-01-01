@@ -45,11 +45,15 @@ export function isRepository(path) {
     return Gio.File.new_for_path(path).get_child('.git').query_exists(null);
 }
 
-// What the page can do with files, through app.api.call().
-export function fileApi() {
+// What the page can do with files, through app.api.call(). onList(path) is called
+// with each directory it looks in.
+export function fileApi(onList = () => { }) {
     return {
         // [{ name, path, directory }], directories first.
         async listDirectory(path) {
+            // First, or a change could come between.
+            onList(path);
+
             const directory = Gio.File.new_for_path(path);
             const enumerator = await directory.enumerate_children_async(
                 'standard::name,standard::display-name,standard::type',

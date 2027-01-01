@@ -81,3 +81,13 @@ git submodule update --init
 meson setup build
 meson test -C build
 ```
+
+Those in `test/integration` run the app in a real window, in a headless
+[mutter](https://mutter.gnome.org/), and change its folder from outside. They are
+skipped unless that and `dbus-run-session` are installed:
+
+```sh
+sudo dnf install mutter dbus-daemon
+meson setup --reconfigure build
+meson test -C build --suite integration
+```

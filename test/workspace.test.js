@@ -31,6 +31,9 @@ describe('the workspace', () => {
     // Gives the page what it waits for from the language servers.
     let tell;
 
+    // Tells the page that these paths have changed on disk.
+    let change;
+
     // The arguments of each call of the launcher's function.
     const callsOf = (name) => calls.filter(([called]) => called === name).map(([, ...args]) => args);
 
@@ -75,6 +78,13 @@ describe('the workspace', () => {
             chooseFolder: async () => other,
             gitStatus: async () => [],
             gitVersions: async () => null,
+            watchFolder: async () => { },
+            nextChanges: () => {
+                const next = hold();
+                change = (...paths) => next.resolve(paths);
+
+                return next.promise;
+            },
             listDirectory: async (path) => [file(`${path}/a.txt`), file(`${path}/b.txt`)],
             readFile: async (path) => ({ text: `text of ${path}`, etag: 'read' }),
             writeFile: async () => ({ etag: 'written' }),
@@ -1051,6 +1061,86 @@ describe('the workspace', () => {
             expect(callsOf('askToSave')).toEqual([[['a.txt']]]);
             expect(callsOf('writeFile').length).toBe(1);
             expect(closed).toBe(1);
+        });
+    });
+
+    describe('when something else changes what is on disk', () => {
+        let a;
+        let source;
+
+        beforeEach(async () => {
+            await workspace.restore();
+            a = await open('/project/a.txt');
+            source = await bind(a);
+            await settle();
+            api.readFile = async () => ({ text: 'theirs\n', etag: 'theirs' });
+        });
+
+        it('watches the folder that is open', async () => {
+            await workspace.chooseFolder();
+            expect(callsOf('watchFolder')).toEqual([['/project'], ['/other']]);
+        });
+
+        it('shows the new text of an open file, time after time', async () => {
+            change(a.path);
+            await settle();
+            expect(source.value).toBe('theirs');
+            expect(a.modified).toBe(false);
+
+            api.readFile = async () => ({ text: 'again\n', etag: 'again' });
+            change(a.path);
+            await settle();
+            expect(source.value).toBe('again');
+            expect(callsOf('writeFile')).toEqual([]);
+        });
+
+        it('shows it when the directory the file is in was replaced', async () => {
+            change('/project');
+            await settle();
+            expect(source.value).toBe('theirs');
+        });
+
+        it('reads only the open files that have changed', async () => {
+            const { length } = callsOf('readFile');
+            change('/project/b.txt');
+            await settle();
+            expect(callsOf('readFile').length).toBe(length);
+        });
+
+        it('keeps unsaved changes, and still finds the conflict on saving', async () => {
+            await type(a, 'mine');
+            change(a.path);
+            await settle();
+            expect(a.contents).toBe('mine\n');
+            expect(a.modified).toBe(true);
+
+            await workspace.save();
+            expect(callsOf('writeFile')).toEqual([[a.path, 'mine\n', 'read']]);
+        });
+
+        it('keeps what the user types while the file is read', async () => {
+            const read = hold();
+            api.readFile = () => read.promise;
+            change(a.path);
+            await settle();
+            source.value = 'mine';
+            a.source().events.input({}, source);
+            read.resolve({ text: 'theirs\n', etag: 'theirs' });
+            await settle();
+            expect(source.value).toBe('mine');
+        });
+
+        it('keeps the text of a file that is gone, and says nothing', async () => {
+            api.readFile = async () => { throw new Error('gone'); };
+            change(a.path);
+            await settle();
+            expect(source.value).toBe('text of /project/a.txt');
+            expect(toasts()).toEqual([]);
+        });
+
+        it('shows the new text when the window gets the focus', async () => {
+            await workspace.refresh();
+            expect(source.value).toBe('theirs');
         });
     });
 

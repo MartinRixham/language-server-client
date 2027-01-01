@@ -27,6 +27,9 @@ export class Workspace {
 
     #trail = new Trail();
 
+    // Whether the launcher is being asked for what changes on disk.
+    #listening = false;
+
     // How many times the user asked where a symbol is used or defined.
     #lookups = 0;
 
@@ -54,12 +57,70 @@ export class Workspace {
 
     // Shows what has changed on disk, and in Git, since it was last looked at.
     refresh() {
-        this.fileTree.refresh();
-        this.editor.current?.refreshStatus();
+        return this.#refresh([...this.editor.openFiles]);
+    }
 
-        if (this.editor.current) {
-            this.#problems.check(this.editor.current);
+    // The same, where only `files`, of those that are open, may have changed.
+    async #refresh(files) {
+        const { current } = this.editor;
+
+        await Promise.all([
+            this.fileTree.refresh(),
+            current?.refreshStatus(),
+            ...files.map((file) => this.#catchUp(file)),
+        ]);
+
+        // It may not be open any more.
+        if (current && current === this.editor.current) {
+            this.#problems.check(current);
         }
+    }
+
+    // Shows what is now on disk in an open file, unless it has unsaved changes.
+    async #catchUp(file) {
+        try {
+            await file.reload(true);
+        }
+        catch {
+            // It may be gone, and what is open is then all there is of it.
+        }
+    }
+
+    // Has the launcher watch the folder, and shows what changed before it did.
+    async #watch(path) {
+        if (!this.#listening) {
+            this.#listening = true;
+            this.#listen();
+        }
+
+        try {
+            await app.api.call('watchFolder', path);
+        }
+        catch (error) {
+            // It still refreshes when the window gets the focus.
+            console.warn(`watching ${path}: ${error?.message ?? error}`);
+            return;
+        }
+
+        if (this.fileTree.path === path) {
+            this.fileTree.refresh();
+        }
+    }
+
+    // Shows each change on disk as it comes.
+    async #listen() {
+        try {
+            for (;;) {
+                const paths = await app.api.call('nextChanges');
+                const files = new Set(paths.flatMap((path) => this.editor.filesIn(path)));
+                await this.#refresh([...files]);
+            }
+        }
+        catch (error) {
+            console.warn(`changes on disk: ${error?.message ?? error}`);
+        }
+
+        this.#listening = false;
     }
 
     // Shows what has changed now that a file is saved. If it was overwritten, it
@@ -99,6 +160,7 @@ export class Workspace {
         this.#showCurrent();
         this.#problems.openFolder(folder.path);
         this.#filesChanged();
+        this.#watch(folder.path);
         await this.fileTree.openFolder(folder);
     }
 
@@ -320,7 +382,7 @@ export class Workspace {
 
         // Even if it failed, as it may have done some of it.
         await this.#reloadInside(path);
-        this.refresh();
+        this.#refresh([]);
     }
 
     // Shows what is now on disk in the open files at the path, or inside it.

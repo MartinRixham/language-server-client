@@ -271,16 +271,18 @@ export class OpenFile {
     }
 
     // Takes up what is on disk, after any save under way, if something else has
-    // changed it. The user can undo that, as any change.
-    reload() {
-        const loaded = this.#saving.then(() => this.#read());
+    // changed it. The user can undo that, as any change. Changes that are not
+    // saved are lost, unless `keepsChanges`, which then leaves the file as it is.
+    reload(keepsChanges = false) {
+        const loaded = this.#saving.then(() => this.#read(keepsChanges));
         this.#saving = loaded.catch(() => { });
         return loaded;
     }
 
-    async #read() {
+    async #read(keepsChanges) {
         const { text, etag } = await app.api.call('readFile', this.path);
-        if (etag === this.#etag) return;
+        // Saving would otherwise no longer find that it has changed on disk.
+        if (etag === this.#etag || (keepsChanges && this.modified)) return;
 
         this.#etag = etag;
         this.#setSaved(text);

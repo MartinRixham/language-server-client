@@ -1,0 +1,2 @@
+option('integration_tests', type: 'feature', value: 'auto',
+  description: 'Test the app in a headless mutter, or fail to configure without one')

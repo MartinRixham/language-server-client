@@ -17,17 +17,19 @@ jobs:
     steps:
       - name: Install dependencies
         # gjs-tests has the Jasmine that runs the tests, and checkout needs git
-        # to fetch the submodule.
+        # to fetch the submodule. The integration tests run in a headless mutter,
+        # on a session bus from dbus-daemon.
         run: >-
           dnf install -y --setopt=install_weak_deps=False
           git gjs gjs-tests meson ninja-build gtk4 libadwaita webkitgtk6.0
+          mutter dbus-daemon
       - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Configure
         # Without minijasmine meson only warns, and there are no tests to fail.
         run: |
-          meson setup build --fatal-meson-warnings
+          meson setup build --fatal-meson-warnings -Dintegration_tests=enabled
           meson setup language-server/build language-server --fatal-meson-warnings
       - name: Test
         run: meson test -C build --print-errorlogs

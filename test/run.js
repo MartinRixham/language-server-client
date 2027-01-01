@@ -33,4 +33,5 @@ import './trail.test.js';
 import './usage-snippets.test.js';
 import './usages.test.js';
 import './visible-lines.test.js';
+import './watch.test.js';
 import './workspace.test.js';

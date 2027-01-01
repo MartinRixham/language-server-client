@@ -87,7 +87,23 @@ if minijasmine.found()
     # Otherwise it logs every step of GJS's own start to stderr.
     env: { 'GJS_DEBUG_OUTPUT': '/dev/null' },
     protocol: 'tap',
+    suite: 'unit',
   )
+
+  # The app in a real window, in a headless mutter, as Prakriti tests its own.
+  # They are skipped without one.
+  mutter = find_program('mutter', required: get_option('integration_tests'))
+  dbus_run_session = find_program('dbus-run-session', required: get_option('integration_tests'))
+  if mutter.found() and dbus_run_session.found()
+    test('external-changes', find_program('sh'),
+      args: [files('prakriti/test/integration/run.sh'), minijasmine.full_path(),
+        files('test/integration/external-changes.test.js'), '-m'],
+      env: { 'GJS_DEBUG_OUTPUT': '/dev/null' },
+      protocol: 'tap',
+      suite: 'integration',
+      timeout: 60,
+    )
+  endif
 else
   warning('minijasmine not found, so there are no tests: install gjs-tests')
 endif
