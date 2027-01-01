@@ -1,15 +1,22 @@
 # Compiles gopls, as Go publishes only its source, and releases it for Meson to
-# download. Push a tag to run it, such as gopls-v0.25.0 for that version, and then
-# put the checksums that it prints in language-server/subprojects/gopls-*.wrap and
-# in the Flatpak manifest.
+# download. It looks for a new version each week, and does nothing if the latest is
+# released here already. To use one, put the checksums that it prints in
+# language-server/subprojects/gopls-*.wrap and in the Flatpak manifest.
 name: gopls
 
 on:
+  schedule:
+    - cron: '23 5 * * 1'
   push:
-    tags: ['gopls-v*']
+    branches: [main]
+    paths: [.github/workflows/gopls.yml]
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+# So that two do not release the same version.
+concurrency: gopls
 
 jobs:
   release:
@@ -18,14 +25,28 @@ jobs:
     steps:
       - uses: actions/setup-go@v7
         with:
-          go-version: 1.27.5
+          go-version: stable
           cache: false
+      - name: Look for a new version
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(go list -m -f '{{.Version}}' golang.org/x/tools/gopls@latest)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          if gh release view "gopls-$version" --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            echo "gopls $version is released already." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Compile
+        if: steps.latest.outputs.new
         # Without cgo, so that it needs no particular libc.
         env:
           CGO_ENABLED: 0
+          version: ${{ steps.latest.outputs.version }}
         run: |
-          version="${GITHUB_REF_NAME#gopls-}"
           for arch in amd64 arm64; do
             GOARCH="$arch" go install -trimpath "golang.org/x/tools/gopls@$version"
           done
@@ -43,9 +64,11 @@ jobs:
           done
           sha256sum ./*.tar.xz | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Release
+        if: steps.latest.outputs.new
         env:
           GH_TOKEN: ${{ github.token }}
+          tag: gopls-${{ steps.latest.outputs.version }}
         run: >-
-          gh release create "$GITHUB_REF_NAME" ./*.tar.xz --repo "$GITHUB_REPOSITORY"
-          --verify-tag --latest=false --title "$GITHUB_REF_NAME"
+          gh release create "$tag" ./*.tar.xz --repo "$GITHUB_REPOSITORY"
+          --target "$GITHUB_SHA" --latest=false --title "$tag"
           --notes "gopls, compiled from its unchanged source for lsc to include."

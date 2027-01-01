@@ -67,13 +67,17 @@ or other settings for `clangd`, and Rust files if there is no `Cargo.toml`, from
 | Rust                   | rust-analyzer, which needs your own Cargo                   |
 | Shell                  | bash-language-server, with ShellCheck                       |
 | JSON, CSS, SCSS        | Visual Studio Code's                                        |
+| Lua                    | LuaLS's lua-language-server                                 |
+| PHP                    | PHPantom, which needs Landlock and util-linux 2.40 or later |
 | C, C++                 | clangd, or on Arm your own, if it is in your `PATH`         |
 | Go                     | your own `gopls`, if it is in your `PATH`                   |
 
 The Flatpak runs them on the host, outside its sandbox, where your compilers and
 packages are. For that it has permission to run any command there. `rust-analyzer`
 is told not to run build scripts or macros, as opening a folder should not run
-what is in it, so it can miss some errors.
+what is in it, so it can miss some errors. Likewise, `lua-language-server` is told not
+to load a project's plugins, and PHPantom, which would run a project's own PHPStan
+and the like, is kept by Landlock from running any other program.
 
 ## Tests
 

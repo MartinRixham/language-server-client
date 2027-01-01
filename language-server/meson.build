@@ -16,7 +16,7 @@ endif
 foreach server : ['bash-language-server', 'pyright', 'vscode-css', 'vscode-json']
   subproject(server)
 endforeach
-foreach program : ['node', 'rust-analyzer', 'shellcheck', 'typescript']
+foreach program : ['lua-language-server', 'node', 'phpantom', 'rust-analyzer', 'shellcheck', 'typescript']
   subproject(program + '-' + arch)
 endforeach
 # It is not published for Arm.

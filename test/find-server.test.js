@@ -47,6 +47,13 @@ describe('the servers that come with the app', () => {
             .toEqual(['env', 'TOOL=/host/tool-cpu', '/host/x']);
     });
 
+    it('can be kept from running any other program', () => {
+        write('x', 0o700);
+        expect(command({ command: ['x', '--stdio'], bundled: 'x', confined: true }, (path) => path.replace(directory, '/host')))
+            .toEqual(['setpriv', '--landlock-access', 'fs:execute', '--landlock-rule', 'path-beneath:execute:/host/x',
+                '/host/x', '--stdio']);
+    });
+
     it('may not be there', () => {
         expect(command({ command: ['x'] })).toBe(null);
     });

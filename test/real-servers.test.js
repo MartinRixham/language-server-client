@@ -43,7 +43,72 @@ const PROJECTS = {
         'a.rs': 'pub fn thing() {}\n',
         'main.rs': 'mod a;\nfn main() { a::thing(); }\n',
     },
+    Lua: {
+        'a.lua': 'function thing() return 1 end\n',
+        'b.lua': "require 'a'\nthing()\n",
+    },
+    PHP: {
+        'a.php': '<?php function thing() { return 1; }\n',
+        'b.php': "<?php\nrequire 'a.php';\nthing();\n",
+    },
 };
+
+// What would run `program`, which leaves a file called `ran`, once the first file is
+// open.
+const RUNNERS = {
+    'a plugin for Lua': {
+        'a.lua': 'local a = 1\n',
+        '.luarc.json': '{ "runtime.plugin": "program" }',
+        'program': 'io.open("{folder}/ran", "w"):close()\n',
+    },
+    'a checker for PHP': {
+        'a.php': '<?php\n',
+        '.phpantom.toml': '[phpcs]\ncommand = "{folder}/program"\n',
+        'program': '#!/bin/sh\ntouch "{folder}/ran"\n',
+    },
+};
+
+// How long one would take to run, in intervals, with time to spare.
+const RUN_TIME = 24;
+
+describe('opening a folder does not run', () => {
+    for (const [what, files] of Object.entries(RUNNERS)) {
+        it(what, async () => {
+            const [name] = Object.keys(files);
+
+            if (!await findServer(serverFor(name).server)) {
+                pending('its server is not installed');
+                return;
+            }
+
+            const folder = GLib.Dir.make_tmp('lsc-XXXXXX');
+            const api = problemApi();
+
+            try {
+                for (const [each, text] of Object.entries(files)) {
+                    GLib.file_set_contents(`${folder}/${each}`, text.replaceAll('{folder}', folder));
+                }
+                GLib.chmod(`${folder}/program`, 0o700);
+
+                const path = `${folder}/${name}`;
+                await api.openDocument(folder, path, 1, files[name]);
+                expect(await api.findsUsages(path)).toBe(true);
+
+                for (let tries = 0; tries < RUN_TIME; tries++) {
+                    // The checkers run only once the folder has been read.
+                    if (tries === RUN_TIME / 2) await api.saveDocument(path);
+                    await delay();
+                }
+
+                expect(GLib.file_test(`${folder}/ran`, GLib.FileTest.EXISTS)).toBe(false);
+            }
+            finally {
+                api.stopServers();
+                removeTree(Gio.File.new_for_path(folder));
+            }
+        }, INTERVAL * RUN_TIME * 3);
+    }
+});
 
 describe('with nothing to say what is in the project, usages in a file that is not open', () => {
     let folder;

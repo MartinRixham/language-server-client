@@ -11,6 +11,12 @@ const SERVERS = Gio.File.new_for_uri(import.meta.url).get_parent().resolve_relat
 // that a server needs to understand the user's code.
 const ON_HOST = ['flatpak-spawn', '--host', '--watch-bus', '--directory=/'];
 
+// Has Landlock let a server run no program but its own, at `path`. That has to be
+// statically linked, or its loader would be another. If the system cannot do this,
+// the server does not start.
+const confine = (path) => ['setpriv', '--landlock-access', 'fs:execute',
+    '--landlock-rule', `path-beneath:execute:${path}`];
+
 async function outputOf(argv) {
     const process = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
     const [output] = await process.communicate_utf8_async(null, null);
@@ -28,7 +34,7 @@ export function hostPath(path, info = '/.flatpak-info') {
 
 // What starts the copy of a server that is in `directory`, or null if it is not
 // there. `place` gives where a file is to what will run it.
-export function bundledCommand({ command, bundled, tools = {} }, directory, arch, place = (path) => path) {
+export function bundledCommand({ command, bundled, tools = {}, confined }, directory, arch, place = (path) => path) {
     if (!bundled) return null;
 
     const pathOf = (name) => GLib.build_filenamev([directory, name.replace('{arch}', arch)]);
@@ -47,6 +53,7 @@ export function bundledCommand({ command, bundled, tools = {} }, directory, arch
 
     return [
         ...(variables.length ? ['env', ...variables] : []),
+        ...(confined ? confine(place(server)) : []),
         ...(script ? [node, server] : [server]).map(place),
         ...command.slice(1),
     ];
@@ -59,18 +66,17 @@ export async function findServer(server) {
     const bundled = bundledCommand(server, SERVERS, await outputOf(['uname', '-m']),
         sandboxed ? (path) => hostPath(path) : undefined);
     const [program, ...args] = server.command;
+    const own = (path) => path && [...(server.confined ? confine(path) : []), path, ...args];
 
     if (!sandboxed) {
-        const path = bundled ? null : GLib.find_program_in_path(program);
-
-        return bundled ?? (path && [path, ...args]);
+        return bundled ?? own(GLib.find_program_in_path(program));
     }
 
     if (bundled) {
         return [...ON_HOST, ...bundled];
     }
 
-    const path = await outputOf([...ON_HOST, 'sh', '-c', 'command -v "$1"', 'sh', program]);
+    const command = own(await outputOf([...ON_HOST, 'sh', '-c', 'command -v "$1"', 'sh', program]));
 
-    return path && [...ON_HOST, path, ...args];
+    return command && [...ON_HOST, ...command];
 }
