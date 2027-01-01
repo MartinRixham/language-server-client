@@ -54,6 +54,7 @@ foreach language : [
   'python',
   'ruby',
   'rust',
+  'scala',
   'scss',
   'toml',
   'typescript',

@@ -1,4 +1,5 @@
 import { javaCommand, javaContainer, javaOptions, javaOptionsFor, MIN_JAVA } from './java.js';
+import { scalaContainer } from './scala.js';
 
 // The language servers, and the files each is for. `bundled` is where the copy is
 // that comes with the app, if one does, and `tools` where others are that it runs,
@@ -137,6 +138,11 @@ const SERVERS = [
         own: { version: ['java', '--version'], atLeast: MIN_JAVA, command: javaCommand },
         container: javaContainer,
         sources: { scheme: 'jdt', method: 'java/classFileContents' },
+    },
+    {
+        command: ['metals'],
+        languages: { scala: 'scala', sc: 'scala' },
+        container: scalaContainer,
     },
     {
         command: ['gopls'],

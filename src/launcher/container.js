@@ -22,7 +22,13 @@ const canMount = (path) => !path.includes(':');
 
 const environment = (variables) => Object.entries(variables).map(([name, value]) => `--env=${name}=${value}`);
 
+const withImages = ({ images = {} }) => Object.entries(images)
+    .map(([path, other]) => `--mount=type=image,source=${other},destination=${path}`);
+
 const succeeds = async (argv) => await outputOf(onHost(argv)) !== null;
+
+const namesIn = (directory) => [...Gio.File.new_for_path(directory).enumerate_children('standard::name',
+    Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null)].map((info) => info.get_name());
 
 // What of a folder is a project, by where there is a file with one of these names:
 // { root, projects }. The projects are the nearest directory that has one, from
@@ -40,10 +46,8 @@ export function projectsOf(folder, names, home = GLib.get_home_dir()) {
 
     if (above.length) return { root: above.at(-1), projects: [above[0]] };
 
-    const entries = Gio.File.new_for_path(folder).enumerate_children('standard::name',
-        Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
-    const projects = [...entries]
-        .map((info) => join(folder, info.get_name()))
+    const projects = namesIn(folder)
+        .map((name) => join(folder, name))
         .filter(isProject);
 
     return { root: folder, projects };
@@ -71,6 +75,33 @@ function lockOf({ root, projects }, name, packages) {
     return copy;
 }
 
+// Has a server see `project`, which it can write in, with all that is in the real one
+// at `root` in it, which it cannot write to.
+const partsOf = (root, project, writes) => [
+    volume(project, root, 'rw'),
+    ...namesIn(root)
+        .filter((name) => name !== '.git' && name !== writes)
+        .map((name) => join(root, name))
+        .filter((path) => exists(path) && canMount(path))
+        .map((path) => volume(path, path, 'ro')),
+];
+
+// Makes the directory for partsOf, with one in it for what the server `writes`. What
+// else is in it was for Podman to put the parts on, and they may have changed.
+export function makeProject(built, writes) {
+    const project = join(built, 'project');
+    GLib.mkdir_with_parents(join(project, writes), 0o700);
+
+    for (const name of namesIn(project)) {
+        if (name !== writes) {
+            // This removes a file, or a directory if it is empty.
+            GLib.remove(join(project, name));
+        }
+    }
+
+    return project;
+}
+
 // What runs a container's server, given where everything is. The project is not to
 // be changed by what is in it, which can run there, nor is anything that another
 // container uses, and it has no network to tell anyone of what it reads.
@@ -78,30 +109,31 @@ function lockOf({ root, projects }, name, packages) {
 // Only when `importing` has it the network, and can then write what it downloads,
 // and beside the project's files, though not to them.
 export function containerCommand(container, places, importing = false) {
-    const { image, images = {}, variables = () => ({}), command } = container;
-    const { id, server, root, packages, built, library } = places;
+    const { image, variables = () => ({}), command } = container;
+    const { id, server, root, packages, built, library, project } = places;
 
     return [
         ...PODMAN_RUN, ...(importing ? [] : ['--network=none']), '--workdir=/',
         // One that is still stopping would be in the way.
         `--name=lsc-${id}`, '--replace', '--stop-timeout=1',
-        volume(command ? server : GLib.path_get_dirname(server), '/server', 'ro'),
-        volume(root, root, importing ? 'O' : 'ro'),
+        ...(server ? [volume(command ? server : GLib.path_get_dirname(server), '/server', 'ro')] : []),
+        ...(project ? partsOf(root, project, container.writes) : [volume(root, root, importing ? 'O' : 'ro')]),
         volume(packages, packages, importing ? 'rw' : 'ro'),
         ...(library ? [volume(library, library, 'ro')] : []),
         volume(built, built, 'rw'),
-        ...Object.entries(images).map(([path, other]) => `--mount=type=image,source=${other},destination=${path}`),
+        ...withImages(container),
         ...environment(variables(places)),
         image, ...(command?.({ ...places, server: '/server' }) ?? [`/server/${GLib.path_get_basename(server)}`]),
     ];
 }
 
 // What stands for all that says how a project is made, and what imports it.
-async function stateOf({ image, images, imports }, { root, server }) {
+async function stateOf({ image, images, imports: { patterns }, libraryName }, places) {
+    const { root, server } = places;
     const state = new GLib.Checksum(GLib.ChecksumType.SHA256);
-    state.update(JSON.stringify([image, images, GLib.path_get_basename(server)]));
+    state.update(JSON.stringify([image, images, server ? GLib.path_get_basename(server) : libraryName]));
 
-    for (const path of (await filesIn(root, imports.patterns)).toSorted()) {
+    for (const path of (await filesIn(root, typeof patterns === 'function' ? patterns(places) : patterns)).toSorted()) {
         state.update(`\0${path}\0`);
         state.update(GLib.file_get_contents(path)[1]);
     }
@@ -109,10 +141,30 @@ async function stateOf({ image, images, imports }, { root, server }) {
     return state.get_string();
 }
 
-// Has the server find what is in a project, and download what that needs, so that it
-// can do without the network after. That runs what is in the project. Gives whether
-// it could.
-async function importProject(container, places, folder) {
+// Finds what is in a project, and downloads what that needs, so that the server can do
+// without the network after. That runs what is in the project. Gives whether it could.
+// Each of the `steps` is a command, or null if there is no need of it. If it
+// `isDone` when a notification says so, the server does that itself.
+async function importProject(container, places, folder, isProject) {
+    const { steps = [], isDone } = container.imports;
+    let isComplete = true;
+
+    for (const step of steps) {
+        const command = step(places, isProject);
+
+        // The next may still be of use if one fails.
+        isComplete = (!command || await succeeds([
+            ...PODMAN_RUN, `--workdir=${places.root}`, volume(places.root, places.root, 'O'),
+            volume(places.packages, places.packages, 'rw'), volume(places.library, places.library, 'ro'),
+            ...withImages(container), ...environment(container.variables(places)),
+            container.image, ...command,
+        ])) && isComplete;
+    }
+
+    return (!isDone || await importWithServer(container, places, folder)) && isComplete;
+}
+
+async function importWithServer(container, places, folder) {
     const { isDone, hasFailed, last } = container.imports;
     let failed = false;
     let done;
@@ -140,8 +192,7 @@ async function importProject(container, places, folder) {
 
 // Has a server run in a container, with the compiler and packages that it needs, if
 // the user has no compiler of their own for the project in `folder`, or that would
-// run what is in it. Gives { argv, options, folder }, which start it, where the
-// folder is the one that it is to be told of, or { guess: true } if that is not
+// run what is in it. Gives { argv, options, folder, configuration, moved }, which are for LanguageClient, or { guess: true } if that is not
 // possible, and it has to do without what the project says. Null if there is no need.
 //
 // It is all downloaded the first time, and `tell` is called with what the user is
@@ -155,8 +206,9 @@ export async function containServer(server, folder, tell) {
     if (!projects.length && !container.alone) return null;
     if (installed && await succeeds(['sh', '-c', installed])) return null;
 
-    const program = await bundledServer(server);
-    if (!program) return null;
+    // One that is not bundled is in its library.
+    const program = server.bundled ? await bundledServer(server) : null;
+    if (server.bundled && !program) return null;
 
     const cannot = (why) => {
         tell(`${why}, so not all of the code will be understood`);
@@ -170,7 +222,7 @@ export async function containServer(server, folder, tell) {
 
     const { id, own, packages, built } = cacheOf(root, name);
     const libraries = join(CONTAINERS, 'libraries');
-    const library = container.library ? join(libraries, image.replace(/[^\w.-]/g, '-')) : null;
+    const library = container.library ? join(libraries, container.libraryName ?? image.replace(/[^\w.-]/g, '-')) : null;
 
     for (const directory of [packages, built, libraries]) {
         GLib.mkdir_with_parents(directory, 0o700);
@@ -196,7 +248,8 @@ export async function containServer(server, folder, tell) {
         // It is there only once all of it is.
         const fetched = (!wanted.length || await succeeds(['podman', 'pull', '--quiet', ...wanted]))
             && (hasLibrary || await succeeds([
-                ...PODMAN_RUN, volume(libraries, libraries, 'rw'), image,
+                ...PODMAN_RUN, volume(libraries, libraries, 'rw'), ...withImages(container),
+                ...environment(container.variables({ root, packages, built, library })), image,
                 'sh', '-c', container.library, 'sh', library,
             ]));
 
@@ -204,8 +257,10 @@ export async function containServer(server, folder, tell) {
     }
 
     const lock = container.lock ? lockOf({ root, projects }, container.lock, packages) : null;
-    const places = { id, server: program, root, packages, built, library, lock };
-    const inside = imports && projects.length === 1 ? projects[0] : folder;
+    const project = container.writes ? makeProject(built, container.writes) : null;
+    const places = { id, server: program, root, packages, built, library, lock, project };
+    const nearest = projects.length === 1 ? projects[0] : folder;
+    const inside = container.whole ? root : imports ? nearest : folder;
     let isComplete = true;
     let isImported = false;
 
@@ -219,17 +274,18 @@ export async function containServer(server, folder, tell) {
         ]);
     }
 
-    if (imports && projects.length) {
-        const state = `${await stateOf(container, places)} ${inside}`;
+    if (imports && (projects.length || imports.alone)) {
+        const state = async () => `${await stateOf(container, places)} ${inside}`;
         const record = join(own, 'imported');
 
-        if (!exists(record) || new TextDecoder().decode(GLib.file_get_contents(record)[1]) !== state) {
+        if (!exists(record) || new TextDecoder().decode(GLib.file_get_contents(record)[1]) !== await state()) {
             tell('Importing the project, to understand the code…');
             isImported = true;
-            isComplete = await importProject(container, places, inside);
+            isComplete = await importProject(container, places, inside, projects.length > 0);
 
             if (isComplete) {
-                GLib.file_set_contents(record, state);
+                // What it is of can depend on what was found.
+                GLib.file_set_contents(record, await state());
             }
         }
     }
@@ -241,9 +297,14 @@ export async function containServer(server, folder, tell) {
         tell(`${name} is ready`);
     }
 
+    container.prepare?.(places);
+
     return {
         argv: onHost(containerCommand(container, places)),
         options: container.options({ ...places, importing: false }),
         folder: inside,
+        configuration: container.configuration,
+        // What it writes is elsewhere, and can have what the user is to see.
+        moved: project && { from: join(root, container.writes), to: join(project, container.writes) },
     };
 }

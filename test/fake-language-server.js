@@ -2,7 +2,8 @@
 // a file says "bad". Its argument is how: 'push' tells of them unasked, 'pull'
 // only when asked, and only the second time, and so with where "bad" is used or
 // defined, which is where it is first, 'library' has that in a library, by names of
-// its own, or one that leads out of it, 'list' tells
+// its own, or one that leads out of it, 'moved' has it at /project/made/Thing, if its
+// settings say that it can, 'list' tells
 // of the files it has been given instead, 'die' exits at the text "die", and 'gone' exits at once.
 
 import Gio from 'gi://Gio';
@@ -22,6 +23,7 @@ const output = new GioUnix.OutputStream({ fd: 1 });
 const reader = new MessageReader();
 const texts = new Map();
 let ready = false;
+let settled = false;
 let refused = false;
 let modified = false;
 
@@ -62,7 +64,7 @@ const handlers = {
         diagnosticProvider: {}, referencesProvider: true, definitionProvider: true,
     } : {} } }),
     initialized: () => {
-        send({ id: 'config', method: 'workspace/configuration', params: { items: [{}, {}] } });
+        send({ id: 'config', method: 'workspace/configuration', params: { items: mode === 'moved' ? [{ section: 'fake' }] : [{}, {}] } });
     },
     'textDocument/didOpen': ({ textDocument: { uri, version, text } }) => take(uri, version, text),
     'textDocument/didChange': ({ textDocument: { uri, version }, contentChanges: [{ text }] }) =>
@@ -92,6 +94,12 @@ const handlers = {
             : { error: { code: 1, message: 'Nothing there' } };
     },
     'textDocument/definition': ({ textDocument: { uri }, position: { line } }) => {
+        if (mode === 'moved') {
+            const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } };
+
+            return { result: { uri: settled && uri.startsWith('file:///project/') ? 'file:///project/made/Thing' : 'file:///wrong', range } };
+        }
+
         if (mode === 'library') {
             const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } };
             const there = uri.startsWith('fake:') ? 'fake://contents/a.jar/in/Other.java?' : 'fake://contents/a.jar/in%20it/Thing.class?a=/b';
@@ -119,6 +127,7 @@ for (;;) {
     for (const { id, method, params, result } of reader.read(bytes)) {
         if (id === 'config') {
             ready = JSON.stringify(result) === '[null,null]';
+            settled = result[0]?.a === 1;
         }
 
         const response = handlers[method]?.(params);

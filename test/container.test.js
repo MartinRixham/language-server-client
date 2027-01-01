@@ -1,7 +1,7 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
-import { containerCommand, containServer, projectsOf } from '../src/launcher/container.js';
+import { containerCommand, containServer, makeProject, projectsOf } from '../src/launcher/container.js';
 import { removeTree } from './remove-tree.js';
 
 describe('a server in a container', () => {
@@ -54,6 +54,28 @@ describe('a server in a container', () => {
         expect(command).toContain('--volume=/app/server:/server:ro');
         expect(command).toContain('--mount=type=image,source=second,destination=/other');
         expect(command.slice(-3)).toEqual(['image', 'run', '/server']);
+    });
+
+    it('can write in one directory of the project, which is not really there', () => {
+        write('real/src/a');
+        write('real/build');
+        write('real/.git/config');
+        write('real/.made/theirs');
+        write('built/project/gone');
+        GLib.mkdir_with_parents(`${folder}/built/project/src`, 0o700);
+        const project = makeProject(`${folder}/built`, '.made');
+        expect(project).toBe(`${folder}/built/project`);
+        expect(GLib.file_test(`${project}/gone`, GLib.FileTest.EXISTS)).toBe(false);
+        expect(GLib.file_test(`${project}/.made`, GLib.FileTest.IS_DIR)).toBe(true);
+
+        const root = `${folder}/real`;
+        const command = containerCommand({ image: 'image', writes: '.made', command: () => ['run'] },
+            { id: 'x', server: null, root, packages: '/packages', built: '/built', library: '/library', project });
+        const volumes = command.filter((each) => each.startsWith('--volume=') && each.includes(folder));
+        expect(volumes[0]).toBe(`--volume=${project}:${root}:rw`);
+        expect(volumes.slice(1).toSorted()).toEqual([
+            `--volume=${root}/build:${root}/build:ro`, `--volume=${root}/src:${root}/src:ro`]);
+        expect(command).toContain('--network=none');
     });
 
     it('is not for one that needs none, or if there is no project, or a compiler', async () => {

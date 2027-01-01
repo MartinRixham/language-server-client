@@ -65,11 +65,11 @@ function problemOf({ range, severity = 1, message, source }) {
 }
 
 // Takes either of the protocol's forms of a place in a file, Location and
-// LocationLink, and gives its `uri` as well. The path is null if it is not in a file.
+// LocationLink, with its `uri`.
 function locationOf({ uri, range, targetUri = uri, targetSelectionRange = range }) {
     const { start, end } = targetSelectionRange;
 
-    return { uri: targetUri, path: pathOf(targetUri), start: placeOf(start), end: placeOf(end) };
+    return { uri: targetUri, start: placeOf(start), end: placeOf(end) };
 }
 
 // Talks to one language server, about the files open in one folder.
@@ -107,6 +107,12 @@ export class LanguageClient {
 
     #onNotification;
 
+    // What the server is told if it asks for its settings, by section, or undefined.
+    #configuration;
+
+    // Where a directory is that the server has elsewhere: { from, to }, if there is one.
+    #moved;
+
     // Resolves when the server has gone.
     gone;
 
@@ -123,7 +129,11 @@ export class LanguageClient {
     // source }, where start and end are { line, column }, from 0. The version is
     // the one they are of, as far as the server says. Any other notification is
     // given to onNotification(method, params).
-    constructor(argv, folder, options, onProblems, { sources = null, onNotification = () => { } } = {}) {
+    constructor(argv, folder, options, onProblems, {
+        sources = null, onNotification = () => { }, configuration, moved,
+    } = {}) {
+        this.#configuration = configuration;
+        this.#moved = moved;
         this.#sources = sources;
         this.#onNotification = onNotification;
         this.gone = new Promise((resolve) => { this.#hasGone = resolve; });
@@ -152,7 +162,10 @@ export class LanguageClient {
             rootUri: uri,
             workspaceFolders: [{ uri, name: GLib.path_get_basename(this.#folder) }],
             initializationOptions: options,
-            capabilities: CAPABILITIES,
+            capabilities: {
+                ...CAPABILITIES,
+                workspace: { ...CAPABILITIES.workspace, ...(this.#configuration && { configuration: true }) },
+            },
         }, true);
 
         // It may have been stopped meanwhile.
@@ -177,12 +190,25 @@ export class LanguageClient {
         return capabilities;
     }
 
+    #uriOf(path) {
+        const { from, to } = this.#moved ?? {};
+
+        return this.#kept.get(path) ?? uriOf(to && path.startsWith(`${to}/`) ? from + path.slice(to.length) : path);
+    }
+
+    #pathOf(uri) {
+        const path = pathOf(uri);
+        const { from, to } = this.#moved ?? {};
+
+        return from && path?.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
+    }
+
     open(path, language, version, text) {
         this.#documents.set(path, { version, text, pushed: [], pulled: [] });
         if (this.keeps(path)) return;
 
         this.#notify('textDocument/didOpen', {
-            textDocument: { uri: uriOf(path), languageId: language, version, text },
+            textDocument: { uri: this.#uriOf(path), languageId: language, version, text },
         });
         this.pull(path);
     }
@@ -274,7 +300,7 @@ export class LanguageClient {
     async #find(method, path, { line, column }, params = {}) {
         for (let tries = 0; ; tries++) {
             const { result, error } = await this.#request(method, {
-                textDocument: { uri: this.#kept.get(path) ?? uriOf(path) },
+                textDocument: { uri: this.#uriOf(path) },
                 position: { line, character: column },
                 ...params,
             });
@@ -290,7 +316,8 @@ export class LanguageClient {
 
             // One alone may not be in an array.
             return [result ?? []].flat()
-                .map(locationOf);
+                .map(locationOf)
+                .map((location) => ({ ...location, path: this.#pathOf(location.uri) }));
         }
     }
 
@@ -299,7 +326,7 @@ export class LanguageClient {
         if (this.keeps(path)) return;
 
         this.#notify('textDocument/didChange', {
-            textDocument: { uri: uriOf(path), version },
+            textDocument: { uri: this.#uriOf(path), version },
             contentChanges: [{ text }],
         });
         this.pull(path);
@@ -308,7 +335,7 @@ export class LanguageClient {
     save(path) {
         if (this.keeps(path)) return;
 
-        this.#notify('textDocument/didSave', { textDocument: { uri: uriOf(path) } });
+        this.#notify('textDocument/didSave', { textDocument: { uri: this.#uriOf(path) } });
         this.pull(path);
     }
 
@@ -322,7 +349,7 @@ export class LanguageClient {
 
         for (let tries = 0; this.#pulls && this.running && document.version === version; tries++) {
             const { result, error } = await this.#request('textDocument/diagnostic',
-                { textDocument: { uri: uriOf(path) } });
+                { textDocument: { uri: this.#uriOf(path) } });
 
             if (error?.code === SERVER_CANCELLED && tries < MAX_RETRIES) {
                 await delay(RETRY_DELAY);
@@ -464,7 +491,7 @@ export class LanguageClient {
     }
 
     #take({ uri, version, diagnostics }) {
-        const path = pathOf(uri);
+        const path = this.#pathOf(uri);
         const document = this.#documents.get(path);
 
         // They can be of files that are not open, too.
@@ -476,7 +503,7 @@ export class LanguageClient {
 
     #answer({ id, method, params }) {
         const results = {
-            'workspace/configuration': () => params.items.map(() => null),
+            'workspace/configuration': () => params.items.map(({ section }) => this.#configuration?.[section] ?? null),
             'workspace/workspaceFolders': () => [
                 { uri: uriOf(this.#folder), name: GLib.path_get_basename(this.#folder) },
             ],

@@ -66,6 +66,7 @@ or other settings for `clangd`, and Rust files if there is no `Cargo.toml`, from
 | Python                 | Pyright                                                     |
 | Rust                   | rust-analyzer, with your own Cargo or a container's         |
 | Java                   | Eclipse's jdtls, in a container or with your own Java 21    |
+| Scala                  | Metals, in a container                                      |
 | Shell                  | bash-language-server, with ShellCheck                       |
 | JSON, CSS, SCSS        | Visual Studio Code's                                        |
 | Lua                    | LuaLS's lua-language-server                                 |
@@ -95,6 +96,14 @@ then tell others of its code, but not of your other files. It is done again when
 project's build files change, once you next open the folder. Without Podman, the
 server uses your own Java, from version 21, and does not import the project, so knows
 only the open file if there is a Maven or Gradle one, and otherwise all but libraries.
+
+Scala's server, Metals, is downloaded for a container too, and is not included. What
+is above of importing in Java is true of an `sbt` project: that runs what is in it,
+with the network. Metals has no need to compile Scala 2, but knows only what Scala 3
+was compiled to, so if the project has any, it is imported again whenever its code has
+changed since. For files in no project, or in one of another build tool, it finds
+definitions, but usages only in the same file. Scala 3 before 3.3.4 is not understood
+as well.
 
 ## Tests
 

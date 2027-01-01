@@ -53,6 +53,30 @@ describe('what is defined in a library', () => {
     });
 });
 
+it('a server is told its settings, and can have some of the project elsewhere', async () => {
+    const client = new LanguageClient([GLib.find_program_in_path('gjs'), '-m', SERVER, 'moved'], '/project', {}, () => { },
+        { configuration: { fake: { a: 1 } }, moved: { from: '/project/made', to: '/cache/made' } });
+
+    try {
+        client.open('/project/a.scala', 'scala', 1, 'bad');
+        // It asks for the settings once it has started.
+        await client.findsDefinitions();
+        let path;
+
+        for (let tries = 0; tries < 20 && path !== '/cache/made/Thing'; tries++) {
+            [{ path }] = await client.findDefinitions('/project/a.scala', { line: 0, column: 0 });
+        }
+
+        expect(path).toBe('/cache/made/Thing');
+        client.open(path, 'scala', 1, 'bad');
+        const [again] = await client.findDefinitions(path, { line: 0, column: 0 });
+        expect(again.path).toBe('/cache/made/Thing');
+    }
+    finally {
+        client.stop();
+    }
+});
+
 describe('finding problems', () => {
     const path = '/project/a (1).c';
     let api;

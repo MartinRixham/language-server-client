@@ -66,7 +66,11 @@ export function problemApi(find = findServer, contain = containServer) {
                 if (current === clients) {
                     tell(checked, version, problems);
                 }
-            }, { sources: server.sources && { ...server.sources, directory: SOURCES } });
+            }, {
+                sources: server.sources && { ...server.sources, directory: SOURCES },
+                configuration: contained?.configuration,
+                moved: contained?.moved,
+            });
 
             if (file) {
                 client.provide(file.path, file.language, file.text);

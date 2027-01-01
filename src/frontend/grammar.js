@@ -20,6 +20,7 @@ const GRAMMARS = new Map([
     // A .h may be either, and C++'s grammar reads most C.
     ['cc cpp cxx h hh hpp hxx', 'cpp/tree-sitter-cpp.wasm', [theirs('c'), theirs('cpp'), ours('c'), ours('cpp')]],
     ['java', 'java/tree-sitter-java.wasm', [theirs('java'), ours('java')]],
+    ['scala sc sbt', 'scala/tree-sitter-scala.wasm', [theirs('scala')]],
     ['cs', 'c-sharp/tree-sitter-c_sharp.wasm', [theirs('c-sharp'), ours('c-sharp')]],
     ['kt', 'kotlin/tree-sitter-kotlin.wasm', [ours('kotlin')]],
     ['go', 'go/tree-sitter-go.wasm', [theirs('go'), ours('go')]],

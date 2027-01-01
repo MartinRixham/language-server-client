@@ -1,0 +1,7 @@
+[wrap-file]
+directory = tree-sitter-scala
+lead_directory_missing = true
+source_url = https://registry.npmjs.org/tree-sitter-scala/-/tree-sitter-scala-0.24.0.tgz
+source_filename = tree-sitter-scala-0.24.0.tgz
+source_hash = af83daf86c49a880bc931f1c6e1ae5b099fb48ee51d6d41f18edb5837e1ef61d
+patch_directory = tree-sitter-scala
