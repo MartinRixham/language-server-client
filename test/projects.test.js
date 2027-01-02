@@ -163,6 +163,12 @@ const PROJECTS = {
         source: 'src/Greeter/Greeter.php',
         usages: { 'src/Greeter/Greeter.php': 1, 'tests/Greeter/GreeterTest.php': 1 },
     },
+    'php-drupal': {
+        like: 'drupal/drupal',
+        tests: ['src/Controller/GreeterController.php'],
+        source: 'greeter.module',
+        usages: { 'greeter.module': 1, 'src/Controller/GreeterController.php': 1 },
+    },
     'lua-module': {
         like: 'nvim-lua/plenary.nvim',
         source: 'lua/greeter/init.lua',

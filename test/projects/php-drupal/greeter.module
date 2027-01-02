@@ -1,0 +1,13 @@
+<?php
+
+/**
+ * @file
+ * Greets people.
+ */
+
+/**
+ * Greets someone by name.
+ */
+function greet(string $name): string {
+  return "Hello, $name";
+}

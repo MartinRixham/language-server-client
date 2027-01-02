@@ -54,7 +54,8 @@ const C_LIBRARIES = [
 // its path and the folder, if not just by that. One that `needsRange` does not take a
 // whole new text as the protocol allows. One that `lends` does not look for usages in all
 // files, such as in tests that a project's settings leave out, so is given those that may
-// have some, if they have one of these extensions. It does not find those that are linked
+// have some, if they have one of these extensions. It may leave out where what is used is
+// defined, if that is in a file that it `omits`. It does not find those that are linked
 // by what is `unlinked` in a file, though it does find what they are defined as. One that
 // is `late` can answer as if a change that it was just told of had not been made.
 // `configuration` gives what to tell a server that asks for its settings in a folder, and
@@ -267,7 +268,10 @@ const SERVERS = [
         command: ['phpantom_lsp'],
         downloaded: 'phpantom-{arch}/phpantom_lsp',
         isolated: { sees: ['.config/phpantom_lsp'] },
-        languages: { php: 'php' },
+        // Drupal has the functions of each module in one of these.
+        languages: { php: 'php', module: 'php' },
+        lends: ['module'],
+        omits: /\.module$/,
         // It runs the project's own PHPStan and others, or any command that the
         // project's settings give for them, and has no option not to.
         confined: true,

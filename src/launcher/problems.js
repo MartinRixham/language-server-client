@@ -165,6 +165,12 @@ export function problemApi(find = findServer, contain = containServer, { get = d
         return client.lend(files, async () => {
             const usages = await withDeclared(await client.findUsages(path, place), name, [{ path, text }, ...files],
                 (...twin) => client.findUsages(...twin));
+
+            if (server.omits) {
+                const definitions = await client.findDefinitions(path, place);
+                usages.push(...definitions.filter((definition) => server.omits.test(definition.path)));
+            }
+
             const unlinked = [{ path, text }, ...files].filter((file) => server.unlinked?.test(file.text));
             if (!unlinked.length) return usages;
 
