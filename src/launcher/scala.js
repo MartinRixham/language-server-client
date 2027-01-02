@@ -155,6 +155,14 @@ export const scalaContainer = {
             ...(projectsIn(packages).some(isScala3) ? ['*.scala'] : [])],
         steps: [exportBuild, fetchCompilers],
     },
-    configuration: { metals: { preferredBuildServer: 'MBT', fallbackScalaVersion: DEFAULT_SCALA } },
+    configuration: ({ packages }) => ({
+        metals: {
+            preferredBuildServer: 'MBT',
+            fallbackScalaVersion: DEFAULT_SCALA,
+            // What its compiler finds wrong, in place of only what is not valid Scala. But
+            // Scala 3's finds nothing, and files in no project are taken to be that.
+            presentationCompilerDiagnostics: projectsIn(packages).some((project) => !isScala3(project)),
+        },
+    }),
     options: () => ({}),
 };

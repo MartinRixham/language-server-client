@@ -24,7 +24,8 @@ const READING_TIME = 1000;
 
 // Where each defines `greet`, and every file that uses it, with how many times, in order
 // of their paths. `like` is whose layout it has, and `directory` where it is, if not by
-// its own name. `made` is what a build would have left, from the path of the folder.
+// its own name. `made` is what a build would have left, from the path of the folder, and
+// `mistake` what to write that is wrong, if not as MISTAKES has it.
 const PROJECTS = {
     'javascript-commonjs': {
         like: 'expressjs/express',
@@ -142,6 +143,16 @@ const PROJECTS = {
         usages: {
             'src/main/kotlin/com/example/greeter/Greeter.kt': 1,
             'src/test/kotlin/com/example/greeter/GreeterTest.kt': 1,
+        },
+    },
+    'scala-sbt': {
+        like: 'scopt/scopt',
+        // Scala 3's compiler does not tell Metals of any other.
+        mistake: ['greet("Ada")', 'greet("Ada"))'],
+        source: 'src/main/scala/greeter/Greeter.scala',
+        usages: {
+            'src/main/scala/greeter/Greeter.scala': 1,
+            'src/test/scala/greeter/GreeterSuite.scala': 1,
         },
     },
     'scala-sbt-2': {
@@ -266,7 +277,7 @@ async function removeCache(folder, { container }) {
 
 describe('everything works in a project like', () => {
     for (const [name, project] of Object.entries(PROJECTS)) {
-        const { like, directory = name, made, source, usages, hasTypes = true } = project;
+        const { like, directory = name, made, source, usages, mistake, hasTypes = true } = project;
 
         it(`${like}: ${name}`, async () => {
             if (!await canBeHad(source)) {
@@ -319,7 +330,7 @@ describe('everything works in a project like', () => {
                     }
                 }
 
-                const [from, to] = MISTAKES[language];
+                const [from, to] = mistake ?? MISTAKES[language];
                 const test = tests.map((each) => `${folder}/${each}`).find((each) => textOf(each).includes(from));
                 const code = textOf(test);
                 const line = code.slice(0, code.indexOf(from)).split('\n').length - 1;

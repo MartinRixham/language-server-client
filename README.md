@@ -154,7 +154,8 @@ with the network. Metals has no need to compile Scala 2, but knows only what Sca
 was compiled to, so if the project has any, it is imported again whenever its code has
 changed since. For files in no project, or in one of another build tool, it finds
 definitions, but usages only in the same file. Scala 3 before 3.3.4 is not understood
-as well.
+as well. In a project that is all Scala 3, or in no project, it finds only what is not
+valid Scala, and not, say, what is of the wrong type.
 
 ## Tests
 
