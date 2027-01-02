@@ -197,6 +197,10 @@ const SERVERS = [
         name: 'Scala',
         command: ['metals'],
         languages: { scala: 'scala', sc: 'scala' },
+        // It finds which files may have some, but fails to read them if there are many. It can
+        // say where what is in each is defined.
+        lends: ['scala', 'sc'],
+        unlinked: /^/,
         container: scalaContainer,
     },
     {

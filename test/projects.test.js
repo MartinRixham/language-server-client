@@ -229,6 +229,15 @@ const PROJECTS = {
             'src/test/scala/greeter/GreeterSuite.scala': 1,
         },
     },
+    'scala-modules': {
+        like: 'scalatra/scalatra',
+        source: 'core/src/main/scala/greeter/Greeter.scala',
+        usages: {
+            'core/src/main/scala/greeter/Greeter.scala': 1,
+            'core/src/test/scala/greeter/GreeterSuite.scala': 1,
+            'loud/src/main/scala/loud/Loud.scala': 1,
+        },
+    },
     'go-module': {
         like: 'spf13/cobra',
         source: 'greeter.go',
