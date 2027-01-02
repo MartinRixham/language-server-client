@@ -29,11 +29,13 @@ describe('what a server is told of a folder', () => {
             .toEqual([]);
 
         write('lib/b.h');
+        write('lib/b.ipp');
         write('test/c.c', '#  include "b.h"\n#include <stdio.h>\n');
         const { compilationDatabaseChanges: changes } = await clangProject(
-            ['lib/b.h', 'test/c.c'].map((name) => `${folder}/${name}`), folder, ['*.c', '*.h']);
+            ['lib/b.h', 'lib/b.ipp', 'test/c.c'].map((name) => `${folder}/${name}`), folder, ['*.c', '*.h', '*.ipp']);
         expect(changes[`${folder}/test/c.c`].compilationCommand)
             .toEqual(['clang', '-iquote', `${folder}/lib`, `${folder}/test/c.c`]);
+        expect(changes[`${folder}/lib/b.ipp`].compilationCommand).toContain('-xc++-header');
         expect(Object.keys(changes)).not.toContain(`${folder}/lib/b.h`);
     });
 });

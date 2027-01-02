@@ -111,10 +111,15 @@ const SERVERS = [
             writes: ['.cache/clangd'],
             keeps: { beside: ['compile_commands.json', 'build/compile_commands.json'], at: '.cache/clangd' },
         },
-        languages: { c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hh: 'cpp', hpp: 'cpp', hxx: 'cpp' },
+        languages: {
+            c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hh: 'cpp', hpp: 'cpp', hxx: 'cpp',
+            // What a header includes, such as the bodies of its templates.
+            ipp: 'cpp', inl: 'cpp', tpp: 'cpp',
+        },
         project: {
             names: ['compile_commands.json', 'build/compile_commands.json', 'compile_flags.txt', '.clangd'],
-            patterns: ['*.c', '*.cc', '*.cpp', '*.cxx', '*.h', '*.hh', '*.hpp', '*.hxx'],
+            patterns: ['*.c', '*.cc', '*.cpp', '*.cxx', '*.h', '*.hh', '*.hpp', '*.hxx',
+                '*.ipp', '*.inl', '*.tpp'],
             options: clangProject,
         },
     },

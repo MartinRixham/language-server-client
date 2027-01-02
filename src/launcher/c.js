@@ -4,7 +4,10 @@ import { linesIn } from './project.js';
 
 // What to tell clangd of C and C++ files that nothing in the folder says how to compile.
 
-const HEADER = /\.(h|hh|hpp|hxx)$/;
+const HEADER = /\.(h|hh|hpp|hxx|ipp|inl|tpp)$/;
+
+// Headers that clang does not know to be that by their names.
+const BODIES = /\.(ipp|inl|tpp)$/;
 
 // More places to look than this would be slow, and few of them right.
 const MAX_DIRECTORIES = 100;
@@ -47,9 +50,9 @@ export async function clangProject(paths, folder, patterns) {
     ];
 
     return {
-        compilationDatabaseChanges: Object.fromEntries(paths.filter((path) => !HEADER.test(path)).map((path) => [path, {
+        compilationDatabaseChanges: Object.fromEntries(paths.filter((path) => !HEADER.test(path) || BODIES.test(path)).map((path) => [path, {
             workingDirectory: path.slice(0, path.lastIndexOf('/')) || '/',
-            compilationCommand: ['clang', ...options, path],
+            compilationCommand: ['clang', ...options, ...(BODIES.test(path) ? ['-xc++-header'] : []), path],
         }])),
     };
 }

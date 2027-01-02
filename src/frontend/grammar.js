@@ -19,7 +19,7 @@ const GRAMMARS = new Map([
         [theirs('typescript'), theirs('javascript'), theirs('javascript', 'highlights-jsx'), ours('javascript')]],
     ['c', 'c', [theirs('c'), ours('c')]],
     // A .h may be either, and C++'s grammar reads most C.
-    ['cc cpp cxx h hh hpp hxx', 'cpp', [theirs('c'), theirs('cpp'), ours('c'), ours('cpp')]],
+    ['cc cpp cxx h hh hpp hxx ipp inl tpp', 'cpp', [theirs('c'), theirs('cpp'), ours('c'), ours('cpp')]],
     ['java', 'java', [theirs('java'), ours('java')]],
     ['scala sc sbt', 'scala', [theirs('scala')]],
     ['cs', 'c_sharp', [theirs('c-sharp'), ours('c-sharp')]],

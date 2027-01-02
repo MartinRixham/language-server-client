@@ -116,6 +116,11 @@ const PROJECTS = {
         source: 'db/greeting.cc',
         usages: { 'db/greeting.cc': 1, 'db/greeting.h': 1, 'db/greeting_test.cc': 1 },
     },
+    'cpp-header-only': {
+        like: 'chriskohlhoff/asio',
+        source: 'include/greeter/greeter.ipp',
+        usages: { 'include/greeter/greeter.hpp': 1, 'include/greeter/greeter.ipp': 1, 'test/greeter_test.cpp': 1 },
+    },
     'php-composer': {
         like: 'Seldaek/monolog',
         source: 'src/Greeter/Greeter.php',
