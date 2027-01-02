@@ -62,11 +62,17 @@ const JS_PROJECT = {
     exclude: ['**/node_modules', '**/.*/', '**/build', '**/dist'],
 };
 
-// What clangd would run for each by itself, once it is open.
+const HEADER = /\.(h|hh|hpp|hxx)$/;
+
+// Where headers are for others to include, by the name that most projects give it.
+const includesIn = (paths) => [...new Set(paths.filter((path) => HEADER.test(path))
+    .flatMap((path) => path.match(/^.*?\/include(?=\/)/) ?? []))];
+
+// What clangd would run for each by itself, once it is open, if it knew of those.
 const clangProject = (paths) => ({
-    compilationDatabaseChanges: Object.fromEntries(paths.map((path) => [path, {
+    compilationDatabaseChanges: Object.fromEntries(paths.filter((path) => !HEADER.test(path)).map((path) => [path, {
         workingDirectory: path.slice(0, path.lastIndexOf('/')) || '/',
-        compilationCommand: ['clang', path],
+        compilationCommand: ['clang', ...includesIn(paths).map((include) => `-I${include}`), path],
     }])),
 });
 
@@ -120,7 +126,7 @@ const SERVERS = [
         languages: { c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hh: 'cpp', hpp: 'cpp', hxx: 'cpp' },
         project: {
             names: ['compile_commands.json', 'build/compile_commands.json', 'compile_flags.txt', '.clangd'],
-            patterns: ['*.c', '*.cc', '*.cpp', '*.cxx'],
+            patterns: ['*.c', '*.cc', '*.cpp', '*.cxx', '*.h', '*.hh', '*.hpp', '*.hxx'],
             options: clangProject,
         },
     },

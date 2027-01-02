@@ -72,6 +72,13 @@ describe('what is defined in a library', () => {
     });
 });
 
+it('has clangd look for headers where most projects keep them', () => {
+    const { server: { project } } = serverFor('a.cc');
+    const { compilationDatabaseChanges: commands } = project.options(['/p/src/a.cc', '/p/include/a/a.h', '/p/include/b.h', '/p/src/c.h']);
+    expect(Object.keys(commands)).toEqual(['/p/src/a.cc']);
+    expect(commands['/p/src/a.cc'].compilationCommand).toEqual(['clang', '-I/p/include', '/p/src/a.cc']);
+});
+
 it('only the server that made a file to read is asked of it', async () => {
     const started = [];
     const api = problemApi((server) => {

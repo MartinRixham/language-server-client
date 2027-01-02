@@ -85,6 +85,11 @@ const PROJECTS = {
         source: 'greeter.c',
         usages: { 'greeter.c': 1, 'greeter.h': 1, 'tests/greeter_tests.c': 1 },
     },
+    'cpp-cmake': {
+        like: 'fmtlib/fmt',
+        source: 'src/greeter.cc',
+        usages: { 'include/greeter/greeter.h': 1, 'src/greeter.cc': 1, 'test/greeter-test.cc': 1 },
+    },
     'cpp-cmake, once built': {
         like: 'fmtlib/fmt',
         directory: 'cpp-cmake',
