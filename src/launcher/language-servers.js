@@ -52,11 +52,11 @@ const C_LIBRARIES = [
 // the text of what is defined where there is no file, and `optionsFor` gives more options
 // from the path of the first open file. `ownCommand` is how to run the user's own, from
 // its path and the folder, if not just by that. One that `needsRange` does not take a
-// whole new text as the protocol allows. One that `lends` looks for usages only in the
-// project that an open file is in, which a project's settings can leave its tests out of,
-// so is given the files that may have some. It does not find those that are linked by
-// what is `unlinked` in a file, though it does find what they are defined as. One that is
-// `late` can answer as if a change that it was just told of had not been made.
+// whole new text as the protocol allows. One that `lends` does not look for usages in all
+// files, such as in tests that a project's settings leave out, so is given those that may
+// have some, if they have one of these extensions. It does not find those that are linked
+// by what is `unlinked` in a file, though it does find what they are defined as. One that
+// is `late` can answer as if a change that it was just told of had not been made.
 // `configuration` gives what to tell a server that asks for its settings in a folder, and
 // `provides` the files that it is to see in place of those there.
 
@@ -138,7 +138,7 @@ const SERVERS = [
             js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascriptreact',
             ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'typescriptreact',
         },
-        lends: true,
+        lends: ['js', 'mjs', 'cjs', 'jsx', 'ts', 'mts', 'cts', 'tsx'],
         provides: typescriptSettings,
         // CommonJS, as TypeScript 7 has it.
         unlinked: /\brequire\s*\(|\bexports\b/,
@@ -153,7 +153,7 @@ const SERVERS = [
         downloaded: 'pyright/langserver.index.js',
         isolated: { sees: PYTHONS },
         languages: { py: 'python', pyi: 'python' },
-        lends: true,
+        lends: ['py', 'pyi'],
         configuration: pythonSettings,
     },
     {
@@ -221,7 +221,9 @@ const SERVERS = [
         downloaded: 'bash-language-server/node_modules/bash-language-server/out/cli.js',
         isolated: {},
         tools: { SHELLCHECK_PATH: 'shellcheck-{arch}/shellcheck' },
-        languages: { sh: 'shellscript', bash: 'shellscript' },
+        languages: { sh: 'shellscript', bash: 'shellscript', bats: 'shellscript' },
+        // Of these, it looks only in what Bats tests with if it is open.
+        lends: ['bats'],
     },
     {
         name: 'JSON',

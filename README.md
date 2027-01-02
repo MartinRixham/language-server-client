@@ -91,7 +91,7 @@ files if there is no `Cargo.toml`, from each `main.rs` or `lib.rs`.
 | Kotlin                 | JetBrains' kotlin-lsp, in a container                       |
 | Ruby                   | Shopify's ruby-lsp, in a container, or your own             |
 | Scala                  | Metals, in a container                                      |
-| Shell                  | bash-language-server, with ShellCheck                       |
+| Shell, and Bats        | bash-language-server, with ShellCheck                       |
 | JSON, CSS, SCSS        | Visual Studio Code's                                        |
 | Lua                    | LuaLS's lua-language-server                                 |
 | PHP                    | PHPantom, which needs Landlock and util-linux 2.40 or later |

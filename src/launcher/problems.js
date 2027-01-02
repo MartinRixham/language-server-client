@@ -154,7 +154,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
         const name = nameAt(text, place.line, place.column);
         if (!server?.lends || name === null || isMade(path)) return client.findUsages(path, place);
 
-        const files = (await filesMentioning(folder, name, Object.keys(server.languages)))
+        const files = (await filesMentioning(folder, name, server.lends))
             .filter((file) => file.path !== path)
             .map((file) => ({
                 path: file.path,

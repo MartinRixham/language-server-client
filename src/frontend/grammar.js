@@ -27,7 +27,7 @@ const GRAMMARS = new Map([
     ['go', 'go', [theirs('go'), ours('go')]],
     ['rs', 'rust', [theirs('rust'), ours('rust')]],
     ['py pyi', 'python', [theirs('python'), ours('python')]],
-    ['sh bash zsh', 'bash', [theirs('bash')]],
+    ['sh bash zsh bats', 'bash', [theirs('bash')]],
     ['rb rake gemspec ru gemfile rakefile', 'ruby', [theirs('ruby'), ours('ruby')]],
     ['php', 'php', [ours('php')]],
     ['lua', 'lua', [ours('lua')]],

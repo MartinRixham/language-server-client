@@ -181,6 +181,12 @@ const PROJECTS = {
         source: 'greeter.sh',
         usages: { 'greeter.sh': 1, 'test/greeter_test.sh': 1 },
     },
+    'shell-bats': {
+        like: 'bats-core/bats-assert',
+        hasTypes: false,
+        source: 'src/greeter.bash',
+        usages: { 'src/greeter.bash': 1, 'test/greeter.bats': 1 },
+    },
     'java-maven': {
         like: 'google/gson',
         source: 'src/main/java/com/example/greeter/Greeter.java',
