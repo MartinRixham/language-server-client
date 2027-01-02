@@ -1,0 +1,6 @@
+[wrap-file]
+directory = yaml-language-server
+lead_directory_missing = true
+source_url = https://open-vsx.org/api/redhat/vscode-yaml/2.0.0/file/redhat.vscode-yaml-2.0.0.vsix
+source_filename = redhat.vscode-yaml-2.0.0.zip
+source_hash = 4bba62ccda962b720dcb0829e85cf4109c94e86653dcd39fd7500c3687ad8c60

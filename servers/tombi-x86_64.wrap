@@ -1,0 +1,6 @@
+[wrap-file]
+directory = tombi-x86_64
+lead_directory_missing = true
+source_url = https://github.com/tombi-toml/tombi/releases/download/v1.12.11/tombi-cli-1.12.11-x86_64-unknown-linux-musl.tar.gz
+source_filename = tombi-cli-1.12.11-x86_64-unknown-linux-musl.tar.gz
+source_hash = 526c5f97d356a40d0d242b9c8c967065918f8a9d62a2a88285ca68052a51a2a3

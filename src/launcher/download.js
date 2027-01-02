@@ -23,13 +23,16 @@ const TIMEOUT = 60;
 const INSIDE = {
     'bash-language-server': 'extension',
     'clangd-{arch}': '*',
+    'dockerfile-language-server': 'extension/dist/dockerfile-language-server-nodejs/lib',
     'node-{arch}': '*',
     'pyright': 'package',
     'rust-analyzer-{arch}': 'extension/server',
     'shellcheck-{arch}': '*',
+    'tombi-{arch}': '*',
     'typescript-{arch}': 'package',
     'vscode-css': 'extension/server/dist/node',
     'vscode-json': 'extension/server/dist/node',
+    'yaml-language-server': 'extension/dist',
 };
 
 const LIBATOMIC = 'libatomic-{arch}';

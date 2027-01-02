@@ -1,0 +1,6 @@
+[wrap-file]
+directory = dockerfile-language-server
+lead_directory_missing = true
+source_url = https://open-vsx.org/api/ms-azuretools/vscode-containers/2.4.5/file/ms-azuretools.vscode-containers-2.4.5.vsix
+source_filename = ms-azuretools.vscode-containers-2.4.5.zip
+source_hash = 2682ba725c8017867f8e90d7b7737946fa0bb6a897f9011db690917d7bc449f2

@@ -10,6 +10,7 @@ import { rubyCommand, rubyContainer, rubyOptions } from './ruby.js';
 import { ownRustOptions, rustOptions } from './rust.js';
 import { scalaContainer } from './scala.js';
 import { typescriptSettings } from './typescript.js';
+import { yamlOptions } from './yaml.js';
 
 // Where Python and its packages can be in the home, by pip, pyenv, uv, Conda and so on.
 // Only these of what some of them keep, as they can have passwords in the rest.
@@ -70,7 +71,9 @@ const C_LIBRARIES = [
 // are `known` to be so, of those that it has in one. A server is not started for the files that
 // are `joining`, by their names, but has them once it was for another, as it would import a project.
 // `configuration` gives what to tell a server that asks for its settings in a folder, and
-// `provides` the files that it is to see in place of those there.
+// `provides` the files that it is to see in place of those there. What a server finds
+// is left out if its message is one that it `ignores`, as that is no problem. It is not for a file with
+// text like that of a `template`, which is not yet in the language that its name says.
 
 // As the server has it with no such file, except that it takes in the whole folder.
 const JS_PROJECT = {
@@ -266,7 +269,46 @@ const SERVERS = [
         downloaded: 'vscode-json/jsonServerMain.js',
         // A file can say that its schema is on the web.
         isolated: { network: true },
-        languages: { json: 'json', jsonc: 'jsonc' },
+        // Not .jsonl, as it would take all but the first line for a mistake.
+        languages: {
+            json: 'json', jsonc: 'jsonc', webmanifest: 'json', geojson: 'json', 'code-workspace': 'jsonc',
+        },
+    },
+    {
+        name: 'YAML',
+        command: ['yaml-language-server', '--stdio'],
+        downloaded: 'yaml-language-server/languageserver.js',
+        // What is right in many files, such as GitHub's workflows, is in schemas on the web.
+        isolated: { network: true },
+        // Not .clangd, which is for clangd.
+        languages: { yaml: 'yaml', yml: 'yaml', 'clang-format': 'yaml', 'clang-tidy': 'yaml' },
+        optionsFor: yamlOptions,
+        // Any program can have tags of its own, such as CloudFormation's !Ref.
+        ignores: /^Unresolved tag: /,
+        // Helm's, though not where a comment tells of one. Others, such as Jinja's, are mostly within
+        // what is YAML.
+        template: new RegExp([
+            /^\s*\{\{-?\s*(\/\*|(if|range|with|end|define|include|template|block)\b)/,
+            /^[^#\n]*\{\{-?\s*(include\b|\$?\.(Values|Release|Chart)\b)/,
+        ].map(({ source }) => source).join('|'), 'm'),
+    },
+    {
+        name: 'TOML',
+        // It has schemas with it for Cargo.toml and pyproject.toml, so needs no network.
+        command: ['tombi', 'lsp', '--offline'],
+        downloaded: 'tombi-{arch}/tombi',
+        isolated: { sees: ['.config/tombi'] },
+        languages: { toml: 'toml' },
+        // That it has no others, and what is only a matter of style.
+        ignores: /^(unsupported reference|failed to fetch schema): |^defining tables out-of-order is discouraged$/,
+    },
+    {
+        name: 'Dockerfile',
+        command: ['docker-langserver', '--stdio'],
+        downloaded: 'dockerfile-language-server/server.js',
+        isolated: {},
+        // These are mostly the whole of a file's name.
+        languages: { dockerfile: 'dockerfile', containerfile: 'dockerfile' },
     },
     {
         name: 'CSS',
@@ -312,7 +354,7 @@ const JSONC = /^[jt]sconfig(\..+)?\.json$/i;
 
 // { server, language } for a file of this name, where the language is what the
 // protocol calls it. Null if there is no server to look for. With no extension, its text
-// may say, if that is given.
+// may say, if that is given, and that it is a template.
 export function serverFor(name, text = '') {
     const named = SERVERS.find(({ files = {} }) => Object.hasOwn(files, name));
     if (named) return { server: named, language: named.files[name] };
@@ -325,6 +367,8 @@ export function serverFor(name, text = '') {
 
         return other ? { server: other, language: Object.values(other.languages)[0] } : null;
     }
+
+    if (server.template?.test(text)) return null;
 
     return { server, language: JSONC.test(name) ? 'jsonc' : server.languages[extension] };
 }

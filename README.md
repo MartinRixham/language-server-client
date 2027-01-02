@@ -93,6 +93,9 @@ files if there is no `Cargo.toml`, from each `main.rs` or `lib.rs`.
 | Scala                  | Metals, in a container                                      |
 | Shell, and Bats        | bash-language-server, with ShellCheck                       |
 | JSON, CSS, SCSS        | Visual Studio Code's                                        |
+| YAML                   | Red Hat's yaml-language-server                              |
+| TOML                   | Tombi                                                       |
+| Dockerfile             | dockerfile-language-server                                  |
 | Lua                    | LuaLS's lua-language-server                                 |
 | PHP                    | PHPantom, which needs Landlock and util-linux 2.40 or later |
 | C, C++                 | clangd, or on Arm your own, if it is in your `PATH`         |
@@ -113,17 +116,24 @@ what is in it, so it can miss some errors, except in a container. Likewise, `lua
 to load a project's plugins, and PHPantom, which would run a project's own PHPStan
 and the like, is kept by Landlock from running any other program.
 
-The servers for TypeScript, JSON, CSS, Shell, Lua, PHP, Python and C, even if that is
+The servers for TypeScript, JSON, YAML, TOML, Dockerfiles, CSS, Shell, Lua, PHP, Python and C, even if that is
 your own `clangd`, are also run in a sandbox, if you have Bubblewrap and your system lets
 it make one. In there they can change nothing, have no network, and cannot see what is
 hidden in your home, such as `~/.ssh`, unless that is where the project is. But:
 
 - JSON's has the network, as a file can say that its schema is on the web.
+- YAML's has it too, to get schemas for files that it knows by name, such as GitHub's workflows.
+  They are listed by [SchemaStore](https://www.schemastore.org/), and some are on other sites,
+  which can so tell what kind of file you opened, though not what is in it.
 - Lua's can write in a cache of its own, and `clangd` its index, which is in
   `~/.cache/clangd`, and in `.cache/clangd` by a project's `compile_commands.json`.
-- PHP's and `clangd` can read their settings in `~/.config`.
+- PHP's, TOML's and `clangd` can read their settings in `~/.config`.
 - Python's and `clangd` can read where packages usually are, such as `~/.local/lib`,
   `~/.pyenv` and `~/.conan2/p`.
+
+TOML's has schemas with it for the likes of `Cargo.toml` and `pyproject.toml`, and is told to get no
+others. What it says of the order of tables is left out, as is what YAML's says of tags that it does not
+know, which are mostly right. Helm's templates are not taken for YAML.
 
 Some of what a project does not tell its server, the app works out:
 

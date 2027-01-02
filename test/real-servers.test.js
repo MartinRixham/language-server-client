@@ -18,8 +18,8 @@ import { removeTree } from './remove-tree.js';
 const INTERVAL = 250;
 const TRIES = 60;
 
-const delay = () => new Promise((resolve) => {
-    GLib.timeout_add(GLib.PRIORITY_DEFAULT, INTERVAL, () => {
+const delay = (time = INTERVAL) => new Promise((resolve) => {
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, time, () => {
         resolve();
         return GLib.SOURCE_REMOVE;
     });
@@ -343,6 +343,83 @@ describe('in what a Go project is built by', () => {
 
         expect(found).toContain('a/a.go');
     }, DOWNLOAD_TIME);
+});
+
+// What is wrong in each, as [line, column, severity], after what is right in it, though the
+// server might not say so by itself.
+const FORMATS = {
+    'a.webmanifest': { right: '{ "name": "a" }\n', wrong: '{ "name" "a" }\n', problems: [[0, 9, 'error']] },
+    'a.code-workspace': { right: '{\n  // a\n  "folders": []\n}\n', wrong: '{ "folders" [] }\n', problems: [[0, 12, 'error']] },
+    'a.yaml': {
+        right: 'a: !Ref b\nc: !!python/name:d.e\n---\nf: &g\n  h: 1\ni:\n  <<: *g\n',
+        wrong: 'a: !Ref b\na: 2\n',
+        problems: [[1, 0, 'error']],
+    },
+    // By its schema, which is on the web.
+    'docker-compose.yml': {
+        right: 'services:\n  a:\n    image: b\n',
+        wrong: 'services:\n  a:\n    image: b\n    portz: 1\n',
+        problems: [[3, 4, 'error']],
+    },
+    '.clang-format': { right: '---\nLanguage: Cpp\n...\n', wrong: 'Language: Cpp\nLanguage: Java\n', problems: [[1, 0, 'error']] },
+    'a.toml': { right: '[b]\na = 1\n[c]\n[b.d]\n', wrong: 'a = \n', problems: [[0, 4, 'error']] },
+    // By schemas that the server has with it, though not the one for Ruff.
+    'Cargo.toml': {
+        right: '[package]\nname = "a"\nversion = "0.1.0"\nedition = "2021"\n',
+        wrong: '[package]\nname = "a"\nversion = "0.1.0"\nlicence = "MIT"\n',
+        problems: [[3, 0, 'error']],
+    },
+    'pyproject.toml': {
+        right: '[project]\nname = "a"\nversion = "1"\n[tool.ruff]\nline-length = 1\n',
+        wrong: '[project]\nname = "a"\nversion = 1\n[tool.ruff]\nline-length = 1\n',
+        problems: [[2, 10, 'error']],
+    },
+    'Dockerfile': {
+        right: '# syntax=docker/dockerfile:1\nFROM a:1 AS b\nRUN <<EOF\necho c\nEOF\nCOPY --from=b --link /a /b\n',
+        wrong: 'FROM a:1\nEXPOSE b\n',
+        problems: [[1, 7, 'error']],
+    },
+};
+
+describe('mistakes are found as they are typed, and nothing in what is right,', () => {
+    for (const [name, { right, wrong, problems }] of Object.entries(FORMATS)) {
+        it(`in ${name}`, async () => {
+            const folder = GLib.Dir.make_tmp('lsc-XXXXXX');
+            const api = problemApi();
+            const path = `${folder}/${name}`;
+
+            // Some say more than once what they find in a version, the last of which is all of it.
+            const has = async (version, expected) => {
+                const late = delay(INTERVAL * TRIES);
+                let found;
+
+                while (JSON.stringify(found) !== JSON.stringify(expected)) {
+                    const all = await Promise.race([api.nextProblems(), late]);
+                    if (!all) break;     // It is late.
+
+                    const news = all.find((each) => each.path === path && each.version === version);
+                    found = news?.problems.map(({ start, severity }) => [start.line, start.column, severity]) ?? found;
+                }
+
+                expect(found).toEqual(expected);
+            };
+
+            try {
+                GLib.file_set_contents(path, wrong);
+                await openAsUser(api, folder, path, 1, wrong);
+                await has(1, problems);
+                await api.changeDocument(path, 2, right);
+                await has(2, []);
+                await api.changeDocument(path, 3, wrong);
+                await has(3, problems);
+                expect(await api.findsUsages(path)).toBe(name.endsWith('.toml'));
+            }
+            finally {
+                api.stopServers();
+                removeTree(Gio.File.new_for_path(folder));
+            }
+        }, DOWNLOAD_TIME);
+    }
 });
 
 describe('in the settings of clangd', () => {

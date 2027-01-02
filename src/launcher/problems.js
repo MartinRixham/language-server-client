@@ -100,7 +100,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
                 ...server.options, ...options, ...server.optionsFor?.(path),
             }, (checked, version, problems) => {
                 if (current === clients) {
-                    tell(checked, version, problems);
+                    tell(checked, version, problems.filter(({ message }) => !server.ignores?.test(message)));
                 }
             }, {
                 sources: server.sources && {

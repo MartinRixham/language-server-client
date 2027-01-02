@@ -19,6 +19,17 @@ it('knows the server and language of a file by its name', () => {
     expect(serverFor('a.h').server.command).toEqual(['clangd']);
     expect(serverFor('package.json').language).toBe('json');
     expect(serverFor('tsconfig.build.json').language).toBe('jsonc');
+    expect(serverFor('a.webmanifest').language).toBe('json');
+    expect(serverFor('a.geojson').language).toBe('json');
+    expect(serverFor('a.code-workspace').language).toBe('jsonc');
+    expect(serverFor('a.jsonl')).toBe(null);
+    for (const name of ['a.yaml', 'a.yml', '.clang-format', '.clang-tidy']) {
+        expect(serverFor(name).language).withContext(name).toBe('yaml');
+    }
+    expect(serverFor('Cargo.toml').language).toBe('toml');
+    expect(serverFor('Cargo.lock')).toBe(null);
+    expect(serverFor('Dockerfile').language).toBe('dockerfile');
+    expect(serverFor('a.Containerfile').language).toBe('dockerfile');
     expect(serverFor('a.kt').language).toBe('kotlin');
     expect(serverFor('Rakefile').language).toBe('ruby');
     // It would be downloaded for any Gradle project.
@@ -40,6 +51,21 @@ it('knows the server and language of a file by its name', () => {
     expect(serverFor('install', '#!/usr/bin/env bash\n').language).toBe('shellscript');
     expect(serverFor('a.txt', '#!/bin/sh\n')).toBe(null);
     expect(serverFor('install', '#!/usr/bin/env python\n# sh\n')).toBe(null);
+});
+
+it('does not take a template for YAML', () => {
+    const templates = [
+        '{{- if .Values.a }}\na: 1\n{{- end }}\n', 'a:\n  {{- range .b }}\n', '{{/* a */}}\n',
+        'a: {{ .Release.Name }}-b\n', 'a: {{ include "b" . }}\n', 'a: {{ $.Values.b }}\n',
+    ];
+    for (const text of templates) {
+        expect(serverFor('a.yaml', text)).withContext(text).toBe(null);
+    }
+
+    const others = ['a: ${{ github.ref }}\n', '# As {{ .Values.a }}\na: 1\n', 'a: "{{ b }}"\n', 'a: >\n  {{ states(b) }}\n'];
+    for (const text of others) {
+        expect(serverFor('a.yaml', text)?.language).withContext(text).toBe('yaml');
+    }
 });
 
 describe('what is defined in a library', () => {
