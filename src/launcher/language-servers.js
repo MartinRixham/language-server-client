@@ -1,6 +1,7 @@
 import { clangProject } from './c.js';
 import { javaCommand, javaContainer, javaOptions, javaOptionsFor, javaSources, MIN_JAVA } from './java.js';
 import { kotlinContainer, kotlinSources } from './kotlin.js';
+import { pythonSettings } from './python.js';
 import { rubyCommand, rubyContainer, rubyOptions } from './ruby.js';
 import { scalaContainer } from './scala.js';
 
@@ -42,18 +43,18 @@ const C_LIBRARIES = [
 // is given. That must not run anything of theirs, but the server can, as it is
 // kept in there.
 //
-// A server with a `command` in its container is a directory, which that runs, and so
-// does `own` with the user's own compiler. It may need what `imports` says: to be run
-// once with the network, which does run what is in the project. `sources` is how to
-// ask for the text of what is defined where there is no file, and `optionsFor` gives
-// more options from the path of the first open file. `ownCommand` is how to run the
-// user's own, from its path and the folder, if not just by that. One that
-// `needsRange` does not take a whole new text as the protocol allows. One that `lends`
-// looks for usages only in the project that an open file is in, which a project's
-// settings can leave its tests out of, so is given the files that may have some. It does
-// not find those that are linked by what is `unlinked` in a file, though it does find
-// what they are defined as. One that is `late` can answer as if a change that it was just
-// told of had not been made.
+// A server with a `command` in its container is a directory, which that runs, and so does
+// `own` with the user's own compiler. It may need what `imports` says: to be run once
+// with the network, which does run what is in the project. `sources` is how to ask for
+// the text of what is defined where there is no file, and `optionsFor` gives more options
+// from the path of the first open file. `ownCommand` is how to run the user's own, from
+// its path and the folder, if not just by that. One that `needsRange` does not take a
+// whole new text as the protocol allows. One that `lends` looks for usages only in the
+// project that an open file is in, which a project's settings can leave its tests out of,
+// so is given the files that may have some. It does not find those that are linked by
+// what is `unlinked` in a file, though it does find what they are defined as. One that is
+// `late` can answer as if a change that it was just told of had not been made.
+// `configuration` gives what to tell a server that asks for its settings in a folder.
 
 // As the server has it with no such file, except that it takes in the whole folder.
 const JS_PROJECT = {
@@ -148,6 +149,7 @@ const SERVERS = [
         isolated: { sees: PYTHONS },
         languages: { py: 'python', pyi: 'python' },
         lends: true,
+        configuration: pythonSettings,
     },
     {
         name: 'Rust',

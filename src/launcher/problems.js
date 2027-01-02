@@ -86,6 +86,8 @@ export function problemApi(find = findServer, contain = containServer, { get = d
                 unmet.add(server);
             }
 
+            const configuration = await server.configuration?.(folder);
+
             // It may have been for a folder that is no longer open.
             if (!argv || current !== clients) return null;
 
@@ -99,7 +101,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
                 sources: server.sources && {
                     ...server.sources, directory: GLib.build_filenamev([SOURCES, server.sources.name ?? '']),
                 },
-                configuration: contained?.configuration,
+                configuration: contained?.configuration ?? configuration,
                 moved: contained?.moved,
                 isReady: contained?.isReady,
                 needsRange: server.needsRange,

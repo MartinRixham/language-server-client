@@ -72,6 +72,22 @@ const PROJECTS = {
         source: 'greeter/greeting.py',
         usages: { 'greeter/__init__.py': 2, 'greeter/greeting.py': 1, 'tests/test_greeting.py': 2 },
     },
+    'python-lib': {
+        like: 'sqlalchemy/sqlalchemy',
+        source: 'lib/greeter/greeting.py',
+        usages: { 'lib/greeter/__init__.py': 2, 'lib/greeter/greeting.py': 1, 'test/test_greeting.py': 2 },
+    },
+    'python-workspace': {
+        like: 'langchain-ai/langchain',
+        source: 'libs/core/greeter_core/greeting.py',
+        usages: {
+            'libs/core/greeter_core/__init__.py': 2,
+            'libs/core/greeter_core/greeting.py': 1,
+            'libs/core/tests/unit_tests/test_greeting.py': 2,
+            'libs/loud/greeter_loud/__init__.py': 2,
+            'libs/loud/tests/unit_tests/test_shout.py': 2,
+        },
+    },
     'rust-crate': {
         like: 'dtolnay/anyhow',
         source: 'src/lib.rs',

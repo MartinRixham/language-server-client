@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
 import { clangProject, quotedIn } from '../src/launcher/c.js';
+import { pythonSettings } from '../src/launcher/python.js';
 import { removeTree } from './remove-tree.js';
 
 describe('what a server is told of a folder', () => {
@@ -37,5 +38,16 @@ describe('what a server is told of a folder', () => {
             .toEqual(['clang', '-iquote', `${folder}/lib`, `${folder}/test/c.c`]);
         expect(changes[`${folder}/lib/b.ipp`].compilationCommand).toContain('-xc++-header');
         expect(Object.keys(changes)).not.toContain(`${folder}/lib/b.h`);
+    });
+
+    it('is where each Python project has its modules', async () => {
+        write('setup.py');
+        write('lib/a/__init__.py');
+        write('libs/core/pyproject.toml');
+        write('libs/core/src/b.py');
+        write('other/lib/c.py');
+        expect(await pythonSettings(folder)).toEqual({ python: { analysis: {
+            extraPaths: [`${folder}/lib`, `${folder}/libs/core`, `${folder}/libs/core/src`],
+        } } });
     });
 });

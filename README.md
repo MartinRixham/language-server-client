@@ -117,6 +117,11 @@ hidden in your home, such as `~/.ssh`, unless that is where the project is. But:
 - Python's and `clangd` can read where packages usually are, such as `~/.local/lib`,
   `~/.pyenv` and `~/.conan2/p`.
 
+Some of what a project does not tell its server, the app works out:
+
+- Python's modules are also looked for in each directory that has a `pyproject.toml`,
+  `setup.py`, `setup.cfg` or `manage.py`, and in `src` and `lib` there.
+
 If you open a Rust file in a project that has a `Cargo.toml`, and have no Cargo,
 `rust-analyzer` runs in a container, if you have [Podman](https://podman.io/). The
 first time, that downloads Rust, which takes about 1 GB, unless the connection is
