@@ -489,3 +489,62 @@ describe('in the pom.xml of a Maven project', () => {
         expect(await linesIn(1, (lines) => lines.length)).toContain(7);
     }, DOWNLOAD_TIME);
 });
+
+describe('in the build.sbt of an sbt project', () => {
+    let folder;
+    let api;
+
+    beforeEach(() => {
+        folder = GLib.Dir.make_tmp('lsc-XXXXXX');
+        api = problemApi();
+    });
+
+    afterEach(async () => {
+        api.stopServers();
+        await outputOf(['podman', 'rm', '--force', '--ignore', '--time=1', `lsc-${cacheOf(folder, 'Scala').id}`]);
+        removeTree(Gio.File.new_for_path(folder));
+        removeTree(Gio.File.new_for_path(cacheOf(folder, 'Scala').own));
+    });
+
+    // Metals finds what is wrong in the code of each in another way.
+    for (const [version, mistake] of [['2.13.16', 'val b: Int = "a"'], ['3.3.7', 'val = 1']]) {
+        it(`mistakes are found as they are typed, and in its Scala ${version}`, async () => {
+            const build = `${folder}/build.sbt`;
+            const source = `${folder}/core/src/main/scala/A.scala`;
+            const good = `ThisBuild / scalaVersion := "${version}"\n\nlazy val core = project\nlazy val loud = project.dependsOn(core)\n`;
+            const code = 'class A {\n  val a = 1\n}\n';
+            GLib.mkdir_with_parents(GLib.path_get_dirname(source), 0o700);
+            GLib.mkdir_with_parents(`${folder}/project`, 0o700);
+            GLib.file_set_contents(`${folder}/project/build.properties`, 'sbt.version=1.10.7\n');
+            GLib.file_set_contents(build, good);
+            GLib.file_set_contents(source, code);
+
+            // The lines of what is wrong in a version, once that is as it should be.
+            const linesOnce = async (path, wanted, lines) => {
+                for (;;) {
+                    const news = (await api.nextProblems()).find((each) => each.path === path && each.version === wanted);
+                    const found = news?.problems.map(({ start }) => start.line);
+                    if (JSON.stringify(found) === JSON.stringify(lines)) return found;
+                }
+            };
+
+            await openAsUser(api, folder, source, 1, code);
+            await api.openDocument(folder, build, 1, good);
+
+            await api.changeDocument(build, 2, good.replace('loud =', '='));
+            expect(await linesOnce(build, 2, [3])).toEqual([3]);
+            await api.changeDocument(source, 2, code.replace('val a = 1', mistake));
+            expect(await linesOnce(source, 2, [1])).toEqual([1]);
+            await api.changeDocument(build, 3, good);
+            expect(await linesOnce(build, 3, [])).toEqual([]);
+            await api.changeDocument(source, 3, code);
+            expect(await linesOnce(source, 3, [])).toEqual([]);
+
+            // It would find each thing only where it was asked of it.
+            expect(await api.findsUsages(build)).toBe(false);
+            expect(await api.findsDefinitions(build)).toBe(false);
+            expect(await api.findsTypes(build)).toBe(false);
+            expect(await api.findsUsages(source)).toBe(true);
+        }, DOWNLOAD_TIME);
+    }
+});

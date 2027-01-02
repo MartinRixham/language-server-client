@@ -34,6 +34,7 @@ it('knows the server and language of a file by its name', () => {
     expect(serverFor('a.clangd')).toBe(null);
     expect(serverFor('pom.xml').server).toBe(serverFor('a.java').server);
     expect(serverFor('a.xml')).toBe(null);
+    expect(serverFor('build.sbt').server).toBe(serverFor('a.scala').server);
     expect(serverFor('a.txt')).toBe(null);
     // Or by what it says runs it, if it has no extension.
     expect(serverFor('install', '#!/usr/bin/env bash\n').language).toBe('shellscript');
@@ -317,9 +318,13 @@ it('a server is not started for what a project is built by alone', async () => {
         started.push(server.command[0]);
         return null;
     }, () => null);
-    await api.openDocument('/project', '/project/pom.xml', 1, '', true);
-    expect(await api.findsUsages('/project/pom.xml')).toBe(false);
-    expect(await api.serverOffer('/project/pom.xml')).toBe(null);
+
+    for (const path of ['/project/pom.xml', '/project/build.sbt']) {
+        await api.openDocument('/project', path, 1, '', true);
+        expect(await api.findsUsages(path)).toBe(false);
+        expect(await api.serverOffer(path)).toBe(null);
+    }
+
     expect(started).toEqual([]);
 });
 
@@ -391,6 +396,45 @@ describe('settings that a server only reads from disk', () => {
         client.stop();
         expect(trials()).toEqual(before);
     });
+});
+
+it('a server has the settings for each file before it is told of that', async () => {
+    const news = new Map();
+    let tell = null;
+    const kindOf = (path) => ({ kind: path.split('.')[1] });
+    const client = new LanguageClient([GLib.find_program_in_path('gjs'), '-m', SERVER, 'settings'], '/project', {},
+        (path, version, problems) => {
+            news.set(`${path} ${version}`, problems.length);
+            tell?.();
+        }, { configuration: kindOf('.none'), configurationFor: kindOf });
+
+    const countIn = async (path, version) => {
+        while (!news.has(`${path} ${version}`)) {
+            await new Promise((resolve) => { tell = resolve; });
+        }
+
+        return news.get(`${path} ${version}`);
+    };
+
+    try {
+        // These wait for it to start, and then for each other.
+        client.open('/project/a.one', 'scala', 1, 'bad');
+        client.open('/project/a.two', 'scala', 1, 'bad');
+        client.change('/project/a.one', 2, 'bad');
+        expect(await countIn('/project/a.one', 1)).toBe(1);
+        expect(await countIn('/project/a.two', 1)).toBe(1);
+        expect(await countIn('/project/a.one', 2)).toBe(1);
+
+        client.change('/project/a.two', 2, 'bad');
+        client.change('/project/a.two', 3, 'good');
+        client.change('/project/a.one', 3, 'bad');
+        expect(await countIn('/project/a.two', 2)).toBe(1);
+        expect(await countIn('/project/a.two', 3)).toBe(0);
+        expect(await countIn('/project/a.one', 3)).toBe(1);
+    }
+    finally {
+        client.stop();
+    }
 });
 
 it('a server is told its settings, and can have some of the project elsewhere', async () => {

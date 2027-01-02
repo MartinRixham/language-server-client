@@ -108,7 +108,8 @@ export class LanguageClient {
 
     #lastId = 0;
 
-    // What to send once the server is ready; null when it is.
+    // What to send once the server is ready, or has taken in its settings; null when it has.
+    // Those are in it too, as { settings }.
     #waiting = [];
 
     #writing = Promise.resolve();
@@ -124,6 +125,9 @@ export class LanguageClient {
 
     // What the server is told if it asks for its settings, by section, or undefined.
     #configuration;
+
+    // Gives what that is to be for it to look at a file, by its path.
+    #configurationFor;
 
     // Where a directory is that the server has elsewhere: { from, to }, if there is one.
     #moved;
@@ -173,8 +177,9 @@ export class LanguageClient {
     // given to onNotification(method, params).
     constructor(argv, folder, options, onProblems, {
         sources = null, onNotification = () => { }, configuration, moved, isReady, needsRange = false, late = false,
-        besides = {}, builds = null,
+        besides = {}, builds = null, configurationFor = () => configuration,
     } = {}) {
+        this.#configurationFor = configurationFor;
         this.#builds = builds;
         this.#trials = new Trials(besides, (...file) => this.provide(...file), (path) => this.#close(path));
         this.#needsRange = needsRange;
@@ -228,17 +233,49 @@ export class LanguageClient {
         const { capabilities = {} } = response.result;
         this.#pulls = !!capabilities.diagnosticProvider;
 
-        const waiting = this.#waiting;
-        this.#waiting = null;
-        this.#notify('initialized', {});
-
-        for (const message of waiting) {
-            this.#write(message);
-        }
-
+        this.#write({ method: 'initialized', params: {} });
+        this.#sendWaiting();
         this.#pullAll();
 
         return capabilities;
+    }
+
+    async #sendWaiting() {
+        const waiting = this.#waiting;
+
+        // It may be stopped meanwhile.
+        while (waiting.length && this.#waiting === waiting) {
+            const message = waiting.shift();
+
+            if (message.settings) {
+                this.#configuration = message.settings;
+                // The protocol has no answer to this, but it is only by one that it is known to
+                // have been taken in. A server answers even if only to say that it has none.
+                await this.#request('workspace/didChangeConfiguration', { settings: message.settings }, true);
+            }
+            else {
+                this.#write(message);
+            }
+        }
+
+        if (this.#waiting === waiting) {
+            this.#waiting = null;
+        }
+    }
+
+    // Has the server's settings be those for a file, before it is told any more.
+    #configureFor(path) {
+        const settings = this.#configurationFor(path);
+        const last = this.#waiting?.findLast((message) => message.settings)?.settings ?? this.#configuration;
+        if (JSON.stringify(settings) === JSON.stringify(last)) return;
+
+        if (this.#waiting) {
+            this.#waiting.push({ settings });
+        }
+        else {
+            this.#waiting = [{ settings }];
+            this.#sendWaiting();
+        }
     }
 
     #uriOf(path) {
@@ -276,6 +313,7 @@ export class LanguageClient {
             return;
         }
 
+        this.#configureFor(path);
         this.#notify('textDocument/didOpen', {
             textDocument: { uri: this.#uriOf(path), languageId: language, version, text },
         });
@@ -486,6 +524,7 @@ export class LanguageClient {
             return;
         }
 
+        this.#configureFor(path);
         this.#notify('textDocument/didChange', {
             textDocument: { uri: this.#uriOf(path), version },
             contentChanges: [{ range, text }],
@@ -512,6 +551,7 @@ export class LanguageClient {
 
         if (this.keeps(path) || this.isApart(path)) return;
 
+        this.#configureFor(path);
         this.#notify('textDocument/didSave', { textDocument: { uri: this.#uriOf(path) } });
         this.pull(path);
     }

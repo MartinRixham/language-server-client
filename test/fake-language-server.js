@@ -5,12 +5,14 @@
 // its own, or one that leads out of it, 'moved' has it at /project/made/Thing, if its
 // settings say that it can, 'late' finds nothing until it has said that it is ready,
 // 'every' finds what is bad in all the files it has, 'behind' takes in a change only once
-// it is asked for something else, 'range' tells of what each change is in place of, 'list' tells of the files it has
+// it is asked for something else, 'settings' finds what is bad only in files of the kind that its settings name, if
+// it was sent nothing more until it had answered that it has those, 'range' tells of what each change is in place of, 'list' tells of the files it has
 // been given instead, 'beside' finds what is bad in the .fake beside each file that it is
 // given, as it is on disk, before what is in that, 'build' what is bad in the build.fake of
 // the folder, as it is on disk, when it starts and when it is told that it has changed, 'die' exits at the text "die", and 'gone' exits at once.
 
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import GioUnix from 'gi://GioUnix';
 import System from 'system';
 
@@ -32,6 +34,7 @@ let isLate = mode === 'late';
 let behind = null;
 let refused = false;
 let modified = false;
+let kind = null;
 
 const send = (message) => output.write_all(encodeMessage({ jsonrpc: '2.0', ...message }), null);
 
@@ -39,7 +42,7 @@ const pulls = ['pull', 'every', 'behind'].includes(mode);
 
 const names = () => [...texts.keys()].map((uri) => uri.slice(uri.lastIndexOf('/') + 1)).join();
 
-const find = (uri) => texts.get(uri).split('\n').flatMap((text, line) => {
+const find = (uri) => (mode === 'settings' && !uri.endsWith(`.${kind}`)) ? [] : texts.get(uri).split('\n').flatMap((text, line) => {
     const character = text.indexOf('bad');
 
     return character < 0 ? [] : [{
@@ -91,7 +94,16 @@ const handlers = {
     },
     'fake/built': ({ uri }) => takeSaved(uri),
     initialized: () => {
+        // The answer would be taken for what was sent too soon.
+        if (mode === 'settings') return;
+
         send({ id: 'config', method: 'workspace/configuration', params: { items: mode === 'moved' ? [{ section: 'fake' }] : [{}, {}] } });
+    },
+    'workspace/didChangeConfiguration': ({ settings }) => {
+        GLib.usleep(100_000);
+        kind = input.is_readable() ? null : settings.kind;
+
+        return { error: { code: -32601, message: 'No such method' } };
     },
     'textDocument/didOpen': ({ textDocument: { uri, version, text } }) => take(uri, version, text),
     'textDocument/didChange': ({ textDocument: { uri, version }, contentChanges: [{ range, text }] }) => {

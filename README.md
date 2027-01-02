@@ -102,7 +102,9 @@ Go's finds mistakes in `go.mod` and `go.work` too, and `clangd` in `.clangd`. Ja
 those in a `pom.xml` in its container, when the project is opened and whenever you save it, once
 a Java file is open. It then has no network, so it says nothing of packages that it does not have
 until the project is imported again, when you next open the folder. Nor does it say anything of
-one that could not be read at all when it was first imported.
+one that could not be read at all when it was first imported. Scala's finds what is not valid
+in an `.sbt` file, once a Scala file is open, but not what `sbt` would not take, such as a setting
+of the wrong type.
 
 The Flatpak runs them on the host, outside its sandbox, where your compilers and
 packages are. For that it has permission to run any command there. `rust-analyzer`

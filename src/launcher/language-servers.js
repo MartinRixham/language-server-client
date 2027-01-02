@@ -63,11 +63,12 @@ const C_LIBRARIES = [
 // is `late` can answer as if a change that it was just told of had not been made.
 // A file with no extension is for the one whose `firstLine` it has, if any is. `files` has the
 // languages of those that are known by the whole of their name, such as what a project is built by.
-// A server fails to find definitions from those in the languages that are `undefining`, though it
-// says that it can. Those that it reads only from disk have in `besides` what it can be given
-// to have it read them: see trials.js. `builds` are files that it reads from disk too, but
+// What a server says that it can find, but cannot in some files, it `lacks`, by their names.
+// Those that it reads only from disk have in `besides` what it can be given to have it read
+// them: see trials.js. `builds` are files that it reads from disk too, but
 // with the whole project: their `names`, what to tell it once one has `changed`, and which problems
-// are `known` to be so, of those that it has in one. It is not started for those alone.
+// are `known` to be so, of those that it has in one. A server is not started for the files that
+// are `joining`, by their names, but has them once it was for another, as it would import a project.
 // `configuration` gives what to tell a server that asks for its settings in a folder, and
 // `provides` the files that it is to see in place of those there.
 
@@ -197,6 +198,7 @@ const SERVERS = [
         languages: { java: 'java' },
         files: { 'pom.xml': 'xml' },
         builds: javaBuilds,
+        joining: /^pom\.xml$/,
         options: javaOptions,
         project: { names: JAVA_BUILDS, patterns: ['*.java'], options: javaFilesOptions },
         optionsFor: javaOptionsFor,
@@ -215,7 +217,10 @@ const SERVERS = [
     {
         name: 'Scala',
         command: ['metals'],
-        languages: { scala: 'scala', sc: 'scala' },
+        languages: { scala: 'scala', sc: 'scala', sbt: 'scala' },
+        joining: /\.sbt$/,
+        // It finds each thing in these only where it is asked of it.
+        lacks: { usages: /\.sbt$/, definitions: /\.sbt$/, types: /\.sbt$/ },
         // It finds which files may have some, but fails to read them if there are many. It can
         // say where what is in each is defined.
         lends: ['scala', 'sc'],
@@ -240,7 +245,7 @@ const SERVERS = [
         languages: { go: 'go' },
         // It finds what is wrong in these too.
         files: { 'go.mod': 'go.mod', 'go.work': 'go.work' },
-        undefining: ['go.mod', 'go.work'],
+        lacks: { definitions: /^go\.(mod|work)$/ },
         configuration: goSettings,
     },
     {

@@ -107,6 +107,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
                     ...server.sources, directory: GLib.build_filenamev([SOURCES, server.sources.name ?? '']),
                 },
                 configuration: contained?.configuration ?? configuration,
+                configurationFor: contained?.configurationFor,
                 moved: contained?.moved,
                 isReady: contained?.isReady,
                 needsRange: server.needsRange,
@@ -141,8 +142,11 @@ export function problemApi(find = findServer, contain = containServer, { get = d
         return client?.running ? client : null;
     }
 
-    // The same, if the file is open, and it can be asked what is at a place in that.
-    async function askableClientFor(path) {
+    // The same, if the file is open, and it can be asked for that of what is in it: 'usages',
+    // 'definitions' or 'types'.
+    async function askableClientFor(path, what) {
+        if (foundFor(path)?.server.lacks?.[what]?.test(GLib.path_get_basename(path))) return null;
+
         const client = await clientFor(path);
 
         return client?.has(path) && !client.isApart(path) ? client : null;
@@ -211,9 +215,8 @@ export function problemApi(find = findServer, contain = containServer, { get = d
 
             founds.set(path, found);
 
-            // Most files of this name are no reason to import a project.
-            const isBuild = found.server.builds?.names.includes(GLib.path_get_basename(path));
-            const isWanted = !isBuild && (!clients.has(found.server) || (mayOffer && unmet.has(found.server)));
+            const isJoining = found.server.joining?.test(GLib.path_get_basename(path));
+            const isWanted = !isJoining && (!clients.has(found.server) || (mayOffer && unmet.has(found.server)));
 
             if (!isMade(path) && isWanted) {
                 unmet.delete(found.server);
@@ -249,7 +252,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
         // Whether usages can be found of what is in an open file. Waits for its
         // server to start.
         async findsUsages(path) {
-            return !!await (await askableClientFor(path))?.findsUsages();
+            return !!await (await askableClientFor(path, 'usages'))?.findsUsages();
         },
 
         // Where what is at a line and column, from 0, of an open file is used, as
@@ -263,10 +266,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
 
         // The same as findsUsages and findUsages, for where it is defined.
         async findsDefinitions(path) {
-            const { server, language } = foundFor(path) ?? {};
-            if (server?.undefining?.includes(language)) return false;
-
-            return !!await (await askableClientFor(path))?.findsDefinitions();
+            return !!await (await askableClientFor(path, 'definitions'))?.findsDefinitions();
         },
 
         async findDefinitions(folder, path, line, column) {
@@ -284,7 +284,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
 
         // The same, for its type, which is code, or null if it has none.
         async findsTypes(path) {
-            return !!await (await askableClientFor(path))?.findsTypes();
+            return !!await (await askableClientFor(path, 'types'))?.findsTypes();
         },
 
         async findType(path, line, column) {

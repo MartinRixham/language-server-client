@@ -155,15 +155,21 @@ export const scalaContainer = {
             ...(projectsIn(packages).some(isScala3) ? ['*.scala'] : [])],
         steps: [exportBuild, fetchCompilers],
     },
-    configuration: ({ packages }) => ({
-        metals: {
-            preferredBuildServer: 'MBT',
-            fallbackScalaVersion: DEFAULT_SCALA,
-            // What its compiler finds wrong, in place of only what is not valid Scala. But
-            // Scala 3's finds nothing, and files in no project are taken to be that.
-            presentationCompilerDiagnostics: projectsIn(packages).some((project) => !isScala3(project)),
-        },
-    }),
+    configuration: (places) => scalaContainer.configurationFor(places)(''),
+    configurationFor({ packages }) {
+        const hasScala2 = projectsIn(packages).some((project) => !isScala3(project));
+
+        return (path) => ({
+            metals: {
+                preferredBuildServer: 'MBT',
+                fallbackScalaVersion: DEFAULT_SCALA,
+                // What its compiler finds wrong, in place of only what is not valid Scala. But
+                // Scala 3's finds nothing, and files in no project are taken to be that. It has
+                // none for what sbt reads, and finds nothing there either unless this is off.
+                presentationCompilerDiagnostics: hasScala2 && !path.endsWith('.sbt'),
+            },
+        });
+    },
     // Until then, it takes what it is asked of to be in no project, and goes on doing so.
     // It does not say so if there is none.
     isReady: (method, { statusType, show, text } = {}) =>
