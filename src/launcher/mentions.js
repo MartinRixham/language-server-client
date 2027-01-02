@@ -28,15 +28,15 @@ export function placesOf(text, name) {
         .map(({ index }) => ({ start: { line, column: index }, end: { line, column: index + name.length } })));
 }
 
-// The files in a folder that have a name in them, with one of these extensions, as
-// [{ path, text }]. What .gitignore leaves out is not looked in, nor are packages.
+// The files in a folder that have a name in them, with one of these extensions, or that as
+// the whole of their name, as [{ path, text }]. What .gitignore leaves out is not looked in, nor are packages.
 export async function filesMentioning(folder, name, extensions) {
     const git = GLib.find_program_in_path('git');
     if (!git) return [];
 
     const { output } = await runGit(git, folder,
         'grep', '--no-index', '--exclude-standard', '--no-full-name', '-I', '-l', '-z', '--fixed-strings', '--word-regexp',
-        '-e', name, '--', ...extensions.map((extension) => `*.${extension}`), ':(exclude,glob)**/node_modules/**');
+        '-e', name, '--', ...extensions.flatMap((extension) => [`:(icase)*.${extension}`, `:(glob,icase)**/${extension}`]), ':(exclude,glob)**/node_modules/**');
 
     const paths = output.split('\0').filter((each) => each).slice(0, MAX_FILES)
         .map((each) => GLib.build_filenamev([folder, each]));

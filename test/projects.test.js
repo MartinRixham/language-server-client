@@ -245,6 +245,11 @@ const PROJECTS = {
         source: 'lib/greeter.rb',
         usages: { 'lib/greeter.rb': 1, 'test/greeter_test.rb': 1 },
     },
+    'ruby-rake': {
+        like: 'jekyll/jekyll',
+        source: 'lib/greeter.rb',
+        usages: { 'Rakefile': 1, 'lib/greeter.rb': 1, 'rake/everyone.rake': 1, 'test/greeter_test.rb': 1 },
+    },
 };
 
 const IS_TEST = /(^|\/)(tests?|__tests__)\/|[._](test|spec)\./;

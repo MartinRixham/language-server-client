@@ -274,6 +274,10 @@ export class LanguageClient {
             this.#lent.set(path, (this.#lent.get(path) ?? 0) + 1);
         }
 
+        if (lent.length) {
+            this.#settle();
+        }
+
         try {
             return await use();
         }
@@ -439,13 +443,17 @@ export class LanguageClient {
             contentChanges: [{ range, text }],
         });
 
+        this.#settle();
+        this.pull(path);
+    }
+
+    // Has what is asked next wait until the server has taken in what it was just told.
+    #settle() {
         if (this.#late) {
             // It takes all but this in turn, and has an answer even though there is no
             // such thing.
             this.#settled = this.#request('lsc/settled', {});
         }
-
-        this.pull(path);
     }
 
     save(path) {

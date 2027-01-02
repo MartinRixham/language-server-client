@@ -1,0 +1,5 @@
+require_relative 'lib/greeter'
+
+task :greet do
+  puts Greeter.greet('world')
+end

@@ -208,6 +208,8 @@ const SERVERS = [
         options: rubyOptions,
         needsRange: true,
         late: true,
+        // It looks only in .rb files.
+        lends: ['rake', 'gemspec', 'ru', 'gemfile', 'rakefile'],
         container: rubyContainer,
     },
     {
