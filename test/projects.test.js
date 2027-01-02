@@ -183,6 +183,12 @@ const PROJECTS = {
         source: 'greeter/text/Greeter.cpp',
         usages: { 'greeter/text/Greeter.cpp': 1, 'greeter/text/Greeter.h': 1, 'greeter/text/test/GreeterTest.cpp': 1 },
     },
+    'cpp-standard': {
+        like: 'xlang-foundation/xlang',
+        mistake: ['greet(Person{.name = "Ada"})', 'greet(1)'],
+        source: 'include/greeter/greeter.hpp',
+        usages: { 'include/greeter/greeter.hpp': 1, 'test/greeter_test.cpp': 1 },
+    },
     'php-composer': {
         like: 'Seldaek/monolog',
         source: 'src/Greeter/Greeter.php',

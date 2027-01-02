@@ -3,7 +3,7 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
-import { clangProject, quotedIn } from '../src/launcher/c.js';
+import { clangProject, quotedIn, standardIn } from '../src/launcher/c.js';
 import { goSettings, testTagsIn } from '../src/launcher/go.js';
 import { sourcePathsIn } from '../src/launcher/java.js';
 import { luaSettings } from '../src/launcher/lua.js';
@@ -54,6 +54,21 @@ describe('what a server is told of a folder', () => {
         const { compilationDatabaseChanges: changes } = await clangProject(
             ['a/b.h', 'a/c.c'].map((name) => `${folder}/${name}`), folder, ['*.c', '*.h']);
         expect(changes[`${folder}/a/c.c`].compilationCommand).toEqual(['clang', '-idirafter', folder, `${folder}/a/c.c`]);
+    });
+
+    it('is which version of C++ a project is in, if clang has an older one', async () => {
+        const standardOf = (...lines) => standardIn(lines.map((line) => ({ line })));
+        expect(standardOf('set(CMAKE_CXX_STANDARD 20)')).toBe(20);
+        expect(standardOf('target_compile_features(a PUBLIC cxx_std_17)', "  default_options: ['cpp_std=c++23'],")).toBe(23);
+        expect(standardOf('CXXFLAGS += -std=gnu++2a')).toBe(20);
+        expect(standardOf('set(CMAKE_CXX_STANDARD 14)', '# set(CMAKE_CXX_STANDARD 20)', 'CFLAGS = -std=c23')).toBe(null);
+
+        write('CMakeLists.txt', 'set(CMAKE_CXX_STANDARD 20)\n');
+        const { compilationDatabaseChanges: changes, fallbackFlags } = await clangProject(
+            ['a.cc', 'b.c'].map((name) => `${folder}/${name}`), folder, ['*.cc', '*.c']);
+        expect(changes[`${folder}/a.cc`].compilationCommand).toContain('-std=gnu++20');
+        expect(changes[`${folder}/b.c`].compilationCommand).toEqual(['clang', `${folder}/b.c`]);
+        expect(fallbackFlags).toEqual(['-std=gnu++20']);
     });
 
     it('is where each Python project has its modules', async () => {

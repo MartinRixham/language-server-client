@@ -125,6 +125,7 @@ Some of what a project does not tell its server, the app works out:
 - Rust's features are those that `package.metadata.docs.rs` in `Cargo.toml` names, if it does.
 - Go's tests are also found if they need a build tag, unless other files need its absence.
 - Lua's tests can use Busted, if there are any called `*_spec.lua`.
+- C++ is of the version that CMake, Meson or Make is told, if that is newer than `clangd`'s own.
 
 If you open a Rust file in a project that has a `Cargo.toml`, and have no Cargo,
 `rust-analyzer` runs in a container, if you have [Podman](https://podman.io/). The

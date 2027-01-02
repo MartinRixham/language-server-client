@@ -77,7 +77,9 @@ it('has clangd look for headers where most projects keep them', async () => {
     const { server: { project } } = serverFor('a.cc');
     const paths = ['/p/src/a.cc', '/p/include/a/a.h', '/p/include/b.h', '/p/src/c.h'];
     // None of these is there to be read.
-    const { compilationDatabaseChanges: commands } = await project.options(paths, GLib.get_tmp_dir(), ['none.c']);
+    const folder = GLib.Dir.make_tmp('lsc-XXXXXX');
+    const { compilationDatabaseChanges: commands } = await project.options(paths, folder, ['none.c']);
+    removeTree(Gio.File.new_for_path(folder));
     expect(Object.keys(commands)).toEqual(['/p/src/a.cc']);
     expect(commands['/p/src/a.cc'].compilationCommand).toEqual(['clang', '-I/p/include', '/p/src/a.cc']);
 });
