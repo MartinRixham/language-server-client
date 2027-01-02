@@ -1,0 +1,17 @@
+import { filesIn } from './project.js';
+
+// Lua's server has with it what Busted, which most Lua is tested with, gives to tests. It
+// would ask whether to use that, so is told to if there are any of its tests. A project's
+// own .luarc.json comes before this.
+export async function luaSettings(folder) {
+    const tests = await filesIn(folder, [':(glob)**/*_spec.lua', ':(glob)**/.busted']);
+
+    return {
+        Lua: {
+            workspace: {
+                checkThirdParty: false,
+                library: tests.length ? ['${3rd}/busted/library', '${3rd}/luassert/library'] : [],
+            },
+        },
+    };
+}

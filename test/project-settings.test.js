@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
 import { clangProject, quotedIn } from '../src/launcher/c.js';
+import { luaSettings } from '../src/launcher/lua.js';
 import { pythonSettings } from '../src/launcher/python.js';
 import { removeTree } from './remove-tree.js';
 
@@ -49,5 +50,12 @@ describe('what a server is told of a folder', () => {
         expect(await pythonSettings(folder)).toEqual({ python: { analysis: {
             extraPaths: [`${folder}/lib`, `${folder}/libs/core`, `${folder}/libs/core/src`],
         } } });
+    });
+
+    it('is of Busted only if there are tests in it', async () => {
+        write('a.lua');
+        expect((await luaSettings(folder)).Lua.workspace.library).toEqual([]);
+        write('spec/a_spec.lua');
+        expect((await luaSettings(folder)).Lua.workspace.library).toContain('${3rd}/busted/library');
     });
 });

@@ -147,6 +147,12 @@ const PROJECTS = {
         source: 'lua/greeter/init.lua',
         usages: { 'lua/greeter/init.lua': 1, 'tests/greeter_spec.lua': 1 },
     },
+    'lua-root': {
+        like: 'kikito/middleclass',
+        tests: ['spec/greeter_spec.lua'],
+        source: 'greeter.lua',
+        usages: { 'greeter.lua': 1, 'spec/greeter_spec.lua': 1 },
+    },
     'shell-script': {
         like: 'nvm-sh/nvm',
         // There are none in Shell.

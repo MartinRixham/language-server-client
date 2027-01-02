@@ -1,6 +1,7 @@
 import { clangProject } from './c.js';
 import { javaCommand, javaContainer, javaOptions, javaOptionsFor, javaSources, MIN_JAVA } from './java.js';
 import { kotlinContainer, kotlinSources } from './kotlin.js';
+import { luaSettings } from './lua.js';
 import { pythonSettings } from './python.js';
 import { rubyCommand, rubyContainer, rubyOptions } from './ruby.js';
 import { scalaContainer } from './scala.js';
@@ -246,6 +247,7 @@ const SERVERS = [
         languages: { lua: 'lua' },
         // The project's settings can name plugins, which this stops.
         options: { workspaceTrusted: false },
+        configuration: luaSettings,
     },
     {
         name: 'PHP',
