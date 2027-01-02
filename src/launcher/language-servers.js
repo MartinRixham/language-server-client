@@ -1,3 +1,4 @@
+import { clangProject } from './c.js';
 import { javaCommand, javaContainer, javaOptions, javaOptionsFor, javaSources, MIN_JAVA } from './java.js';
 import { kotlinContainer, kotlinSources } from './kotlin.js';
 import { rubyCommand, rubyContainer, rubyOptions } from './ruby.js';
@@ -62,20 +63,6 @@ const JS_PROJECT = {
     typeAcquisition: { enable: false },
     exclude: ['**/node_modules', '**/.*/', '**/build', '**/dist'],
 };
-
-const HEADER = /\.(h|hh|hpp|hxx)$/;
-
-// Where headers are for others to include, by the name that most projects give it.
-const includesIn = (paths) => [...new Set(paths.filter((path) => HEADER.test(path))
-    .flatMap((path) => path.match(/^.*?\/include(?=\/)/) ?? []))];
-
-// What clangd would run for each by itself, once it is open, if it knew of those.
-const clangProject = (paths) => ({
-    compilationDatabaseChanges: Object.fromEntries(paths.filter((path) => !HEADER.test(path)).map((path) => [path, {
-        workingDirectory: path.slice(0, path.lastIndexOf('/')) || '/',
-        compilationCommand: ['clang', ...includesIn(paths).map((include) => `-I${include}`), path],
-    }])),
-});
 
 // Each is the top of a crate, and says what else is in it.
 const rustProject = (paths) => ({

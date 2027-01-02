@@ -78,7 +78,8 @@ For JavaScript and TypeScript, a `tsconfig.json` or `jsconfig.json` says which f
 to look in. If the folder has neither, and nor does any that it is in, all of it is
 looked in, except for `node_modules`, `build`, `dist` and hidden directories.
 Likewise, C and C++ files are all looked in if there is no `compile_commands.json` or
-other settings for `clangd`, with headers from any directory called `include`, and Rust
+other settings for `clangd`, with headers from any directory called `include`, or from
+wherever the folder has those that are included in quotes, and Rust
 files if there is no `Cargo.toml`, from each `main.rs` or `lib.rs`.
 
 | Language               | Server                                                      |

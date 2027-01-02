@@ -34,6 +34,23 @@ export async function filesIn(folder, patterns) {
     return output.split('\0').filter((name) => name).map((name) => join(folder, name));
 }
 
+// The lines that match a regular expression in the files of a folder that match Git's
+// patterns, as [{ path, line }], without those that .gitignore leaves out.
+export async function linesIn(folder, expression, patterns) {
+    const git = GLib.find_program_in_path('git');
+    if (!git) return [];
+
+    const { output } = await runGit(git, folder,
+        'grep', '--no-index', '--exclude-standard', '--no-full-name', '--no-color', '--no-line-number', '-I', '-z', '-E',
+        '-e', expression, '--', ...patterns);
+
+    return output.split('\n').filter((found) => found.includes('\0')).map((found) => {
+        const [name, line] = found.split('\0');
+
+        return { path: join(folder, name), line };
+    });
+}
+
 // What to tell a server of what is in a folder, if nothing there does: { options,
 // file }, which are more options to start it with, and a file to give it as if it
 // were there, { path, language, text }. Either can be undefined.
@@ -48,5 +65,5 @@ export async function projectIn(folder, { names, patterns, options, file } = {})
 
     if (!paths.length || paths.length > MAX_FILES || hasAbove(paths.map((path) => GLib.path_get_dirname(path)), names)) return {};
 
-    return { options: options(paths) };
+    return { options: await options(paths, folder, patterns) };
 }

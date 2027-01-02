@@ -28,6 +28,7 @@ import './message-reader.test.js';
 import './problem-api.test.js';
 import './problems.test.js';
 import './project.test.js';
+import './project-settings.test.js';
 import './saver.test.js';
 import './search.test.js';
 import './search-api.test.js';

@@ -1,0 +1,39 @@
+// What the servers are told of a folder, from what is in it.
+
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+
+import { clangProject, quotedIn } from '../src/launcher/c.js';
+import { removeTree } from './remove-tree.js';
+
+describe('what a server is told of a folder', () => {
+    let folder;
+
+    const write = (name, text = 'x\n') => {
+        GLib.mkdir_with_parents(GLib.path_get_dirname(`${folder}/${name}`), 0o700);
+        GLib.file_set_contents(`${folder}/${name}`, text);
+    };
+
+    beforeEach(() => { folder = GLib.Dir.make_tmp('lsc-XXXXXX'); });
+
+    afterEach(() => removeTree(Gio.File.new_for_path(folder)));
+
+    it('is where C has headers that are included from elsewhere', async () => {
+        const paths = ['/p/db/a.h', '/p/db/a.c', '/p/lib/b.h', '/p/test/c.c'];
+        const include = (path, name) => ({ path, name });
+        expect(quotedIn(paths, [include('/p/db/a.c', 'db/a.h')])).toEqual(['/p']);
+        expect(quotedIn(paths, [include('/p/test/c.c', 'b.h'), include('/p/test/c.c', 'db/a.h'), include('/p/db/a.c', 'b.h')]))
+            .toEqual(['/p/lib', '/p']);
+        // It is beside it, or not there.
+        expect(quotedIn(paths, [include('/p/db/a.c', 'a.h'), include('/p/test/c.c', '../lib/b.h'), include('/p/db/a.c', 'd.h')]))
+            .toEqual([]);
+
+        write('lib/b.h');
+        write('test/c.c', '#  include "b.h"\n#include <stdio.h>\n');
+        const { compilationDatabaseChanges: changes } = await clangProject(
+            ['lib/b.h', 'test/c.c'].map((name) => `${folder}/${name}`), folder, ['*.c', '*.h']);
+        expect(changes[`${folder}/test/c.c`].compilationCommand)
+            .toEqual(['clang', '-iquote', `${folder}/lib`, `${folder}/test/c.c`]);
+        expect(Object.keys(changes)).not.toContain(`${folder}/lib/b.h`);
+    });
+});

@@ -25,7 +25,8 @@ const READING_TIME = 1000;
 // Where each defines `greet`, and every file that uses it, with how many times, in order
 // of their paths. `like` is whose layout it has, and `directory` where it is, if not by
 // its own name. `made` is what a build would have left, from the path of the folder, and
-// `mistake` what to write that is wrong, if not as MISTAKES has it.
+// `mistake` what to write that is wrong, if not as MISTAKES has it. `tests` are the files to
+// ask from, if not those that IS_TEST finds.
 const PROJECTS = {
     'javascript-commonjs': {
         like: 'expressjs/express',
@@ -86,6 +87,11 @@ const PROJECTS = {
         source: 'greeter.c',
         usages: { 'greeter.c': 1, 'greeter.h': 1, 'tests/greeter_tests.c': 1 },
     },
+    'c-make': {
+        like: 'curl/curl',
+        source: 'lib/greeter.c',
+        usages: { 'lib/greeter.c': 1, 'lib/greeter.h': 1, 'tests/unit/greeter_test.c': 1 },
+    },
     'cpp-cmake': {
         like: 'fmtlib/fmt',
         source: 'src/greeter.cc',
@@ -103,6 +109,12 @@ const PROJECTS = {
         }),
         source: 'src/greeter.cc',
         usages: { 'include/greeter/greeter.h': 1, 'src/greeter.cc': 1, 'test/greeter-test.cc': 1 },
+    },
+    'cpp-root-includes': {
+        like: 'google/leveldb',
+        tests: ['db/greeting_test.cc'],
+        source: 'db/greeting.cc',
+        usages: { 'db/greeting.cc': 1, 'db/greeting.h': 1, 'db/greeting_test.cc': 1 },
     },
     'php-composer': {
         like: 'Seldaek/monolog',
@@ -278,6 +290,7 @@ async function removeCache(folder, { container }) {
 describe('everything works in a project like', () => {
     for (const [name, project] of Object.entries(PROJECTS)) {
         const { like, directory = name, made, source, usages, mistake, hasTypes = true } = project;
+        const { tests = Object.keys(usages).filter((each) => IS_TEST.test(each)) } = project;
 
         it(`${like}: ${name}`, async () => {
             if (!await canBeHad(source)) {
@@ -289,7 +302,6 @@ describe('everything works in a project like', () => {
             const folder = GLib.Dir.make_tmp('lsc-XXXXXX');
             const api = problemApi();
             const wrong = problemsOf(api);
-            const tests = Object.keys(usages).filter((each) => IS_TEST.test(each));
 
             try {
                 copyTree(HERE.get_child(directory), Gio.File.new_for_path(folder));
