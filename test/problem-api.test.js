@@ -7,6 +7,7 @@ import { LanguageClient } from '../src/launcher/language-client.js';
 import { serverFor } from '../src/launcher/language-servers.js';
 import { problemApi } from '../src/launcher/problems.js';
 import { rubyCommand, rubyContainer } from '../src/launcher/ruby.js';
+import { scalaContainer } from '../src/launcher/scala.js';
 import { removeTree } from './remove-tree.js';
 
 const [SERVER] = GLib.filename_from_uri(GLib.uri_resolve_relative(
@@ -144,6 +145,16 @@ it('knows when Ruby has read the whole project', () => {
     expect(says('other', 'end')).toBe(false);
     expect(rubyContainer.isReady('window/logMessage')).toBe(false);
     expect(says('indexing-progress', 'end')).toBe(true);
+});
+
+it('knows when Scala has read the whole project, if there is one', () => {
+    const { isReady, saysReady } = scalaContainer;
+    const status = { statusType: 'module', show: true };
+    expect(isReady('metals/status', { ...status, text: 'root' })).toBe(true);
+    expect(isReady('metals/status', { ...status, text: 'importing...' })).toBe(false);
+    expect(isReady('metals/status', { ...status, text: '', show: false })).toBe(false);
+    expect(isReady('metals/syncModes')).toBe(false);
+    expect(saysReady({ packages: '/nowhere' })).toBe(false);
 });
 
 it('has the user\'s own Ruby server run nothing of the project\'s', () => {

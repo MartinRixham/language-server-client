@@ -164,5 +164,10 @@ export const scalaContainer = {
             presentationCompilerDiagnostics: projectsIn(packages).some((project) => !isScala3(project)),
         },
     }),
+    // Until then, it takes what it is asked of to be in no project, and goes on doing so.
+    // It does not say so if there is none.
+    isReady: (method, { statusType, show, text } = {}) =>
+        method === 'metals/status' && statusType === 'module' && show && text !== 'importing...',
+    saysReady: ({ packages }) => projectsIn(packages).length > 0,
     options: () => ({}),
 };

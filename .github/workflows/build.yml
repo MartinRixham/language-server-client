@@ -51,6 +51,10 @@ jobs:
       - name: Test
         # This downloads the language servers, as the app would.
         run: meson test -C build --print-errorlogs
+      - name: Show why tests failed
+        # Meson says only which did.
+        if: failure()
+        run: grep -A 20 '^not ok' build/meson-logs/testlog.txt || true
       - name: Expect no test to have been skipped
         run: |
           if grep -E '# SKIP|^result: +(skipped|.*SKIP)' build/meson-logs/testlog.txt; then

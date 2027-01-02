@@ -312,7 +312,7 @@ export async function containServer(server, folder, tell, get, agrees) {
         options: container.options({ ...places, importing: false }),
         folder: container.folder?.(places) ?? inside,
         configuration: container.configuration?.(places),
-        isReady: container.isReady,
+        isReady: container.saysReady?.(places) === false ? undefined : container.isReady,
         // What it writes is elsewhere, and can have what the user is to see.
         moved: container.moved?.(places) ?? (project && { from: join(root, container.writes), to: join(project, container.writes) }),
     };
