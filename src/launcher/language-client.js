@@ -98,6 +98,9 @@ export class LanguageClient {
     // that the server gave without being asked, and when it was.
     #documents = new Map();
 
+    // How many have lent the server each file that is not open, by path.
+    #lent = new Map();
+
     // What to call with the response to each request, by its id.
     #requests = new Map();
 
@@ -230,6 +233,10 @@ export class LanguageClient {
     }
 
     open(path, language, version, text) {
+        if (this.#lent.delete(path)) {
+            this.#close(path);
+        }
+
         this.#documents.set(path, { version, text, pushed: [], pulled: [] });
         if (this.keeps(path)) return;
 
@@ -245,6 +252,41 @@ export class LanguageClient {
         this.#notify('textDocument/didOpen', {
             textDocument: { uri: uriOf(path), languageId: language, version: 1, text },
         });
+    }
+
+    // Gives the server files, as [{ path, language, text }], while `use` runs, which may
+    // not be in the project that the open files are in. Gives what that does.
+    async lend(files, use) {
+        const lent = files.filter(({ path }) => !this.has(path));
+
+        for (const { path, language, text } of lent) {
+            if (!this.#lent.has(path)) {
+                this.provide(path, language, text);
+            }
+
+            this.#lent.set(path, (this.#lent.get(path) ?? 0) + 1);
+        }
+
+        try {
+            return await use();
+        }
+        finally {
+            for (const { path } of lent) {
+                const others = this.#lent.get(path) - 1;
+
+                if (others > 0) {
+                    this.#lent.set(path, others);
+                }
+                // Otherwise the user has opened it.
+                else if (this.#lent.delete(path)) {
+                    this.#close(path);
+                }
+            }
+        }
+    }
+
+    #close(path) {
+        this.#notify('textDocument/didClose', { textDocument: { uri: this.#uriOf(path) } });
     }
 
     // Whether a file is one that findDefinitions made, which the server has its own

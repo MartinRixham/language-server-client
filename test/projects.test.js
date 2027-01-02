@@ -31,6 +31,16 @@ const PROJECTS = {
         source: 'src/greeter.ts',
         usages: { 'src/greeter.spec.ts': 2, 'src/greeter.ts': 1, 'test/greeter.e2e-spec.ts': 2 },
     },
+    'typescript-source-only': {
+        like: 'sindresorhus/ky',
+        source: 'source/index.ts',
+        usages: { 'source/index.ts': 1, 'test/greet.ts': 2 },
+    },
+    'typescript-references': {
+        like: 'honojs/hono',
+        source: 'src/greeter.ts',
+        usages: { 'src/greeter.test.ts': 2, 'src/greeter.ts': 1 },
+    },
     'typescript-monorepo': {
         like: 'vuejs/core',
         source: 'packages/core/src/index.ts',
@@ -42,6 +52,11 @@ const PROJECTS = {
     },
     'python-src': {
         like: 'pallets/flask',
+        source: 'src/greeter/greeting.py',
+        usages: { 'src/greeter/__init__.py': 2, 'src/greeter/greeting.py': 1, 'tests/test_greeting.py': 2 },
+    },
+    'python-src-only': {
+        like: 'psf/requests',
         source: 'src/greeter/greeting.py',
         usages: { 'src/greeter/__init__.py': 2, 'src/greeter/greeting.py': 1, 'tests/test_greeting.py': 2 },
     },

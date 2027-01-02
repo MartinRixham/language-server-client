@@ -143,6 +143,29 @@ it('has the user\'s own Ruby server run nothing of the project\'s', () => {
     expect(rubyCommand('/bin/ruby-lsp', '/a b')).toEqual(['env', '--chdir=/a b', 'BUNDLE_GEMFILE=/dev/null', '/bin/ruby-lsp']);
 });
 
+it('a server has the files it is lent only while they are of use, unless they are opened', async () => {
+    const client = new LanguageClient([GLib.find_program_in_path('gjs'), '-m', SERVER, 'every'], '/project', {}, () => { });
+    const names = async () => (await client.request('fake/names')).result;
+    const lent = ['a.ts', 'b.ts', 'c.ts'].map((name) => ({ path: `/project/${name}`, language: 'typescript', text: 'bad' }));
+
+    try {
+        client.open('/project/a.ts', 'typescript', 1, 'bad');
+        expect(await client.lend(lent, async () => {
+            expect(await client.lend(lent, names)).toBe('a.ts,b.ts,c.ts');
+            // The other still has need of them.
+            expect(await names()).toBe('a.ts,b.ts,c.ts');
+            client.open('/project/c.ts', 'typescript', 1, 'bad');
+
+            return 'done';
+        })).toBe('done');
+        expect(await names()).toBe('a.ts,c.ts');
+        expect(client.has('/project/b.ts')).toBe(false);
+    }
+    finally {
+        client.stop();
+    }
+});
+
 it('a server is told its settings, and can have some of the project elsewhere', async () => {
     const client = new LanguageClient([GLib.find_program_in_path('gjs'), '-m', SERVER, 'moved'], '/project', {}, () => { },
         { configuration: { fake: { a: 1 } }, moved: { from: '/project/made', to: '/cache/made' } });
@@ -451,6 +474,15 @@ describe('finding problems', () => {
         it('has the server take in all of it, without writing there', async () => {
             expect(await given()).toBe('jsconfig.json,a.js');
             expect(GLib.file_test(`${folder}/jsconfig.json`, GLib.FileTest.EXISTS)).toBe(false);
+        });
+
+        it('finds usages in files that are not open', async () => {
+            use('every');
+            GLib.file_set_contents(`${folder}/b.test.js`, '\nbad');
+            GLib.file_set_contents(`${folder}/c.js`, 'good');
+            await api.openDocument(folder, `${folder}/a.js`, 1, 'bad');
+            const { files } = await api.findUsages(folder, `${folder}/a.js`, 0, 0);
+            expect(files.map(({ name }) => name)).toEqual(['a.js', 'b.test.js']);
         });
 
         for (const name of ['project/jsconfig.json', 'project/tsconfig.json', 'tsconfig.json']) {

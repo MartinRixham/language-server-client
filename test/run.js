@@ -23,6 +23,7 @@ import './isolate.test.js';
 import './languages.test.js';
 import './line-status.test.js';
 import './matches.test.js';
+import './mentions.test.js';
 import './message-reader.test.js';
 import './problem-api.test.js';
 import './problems.test.js';

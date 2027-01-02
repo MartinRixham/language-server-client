@@ -5,6 +5,7 @@ import { containServer } from './container.js';
 import { download, findServer } from './find-server.js';
 import { LanguageClient } from './language-client.js';
 import { serverFor } from './language-servers.js';
+import { filesMentioning, nameAt } from './mentions.js';
 import { Offer } from './offer.js';
 import { projectIn } from './project.js';
 import { usageSnippets } from './usages.js';
@@ -138,6 +139,25 @@ export function problemApi(find = findServer, contain = containServer, { get = d
         return client;
     }
 
+    // Where what is at a place is used, in files that the server does not know are in the
+    // project too, if it is one that has to be given those.
+    async function usagesOf(client, folder, path, place) {
+        const { server } = serverFor(GLib.path_get_basename(path)) ?? {};
+        const text = client.textOf(path);
+        const name = nameAt(text, place.line, place.column);
+        if (!server?.lends || name === null || isMade(path)) return client.findUsages(path, place);
+
+        const files = (await filesMentioning(folder, name, Object.keys(server.languages)))
+            .filter((file) => file.path !== path)
+            .map((file) => ({
+                path: file.path,
+                language: serverFor(GLib.path_get_basename(file.path)).language,
+                text: client.textOf(file.path) ?? file.text,
+            }));
+
+        return client.lend(files, () => client.findUsages(path, place));
+    }
+
     return {
         // Has the language server for a file in the folder, if there is one, look
         // for problems in it. The text is as the user has it, which may not be
@@ -194,7 +214,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
         // usageSnippets gives it.
         async findUsages(folder, path, line, column) {
             const client = await openClientFor(path);
-            const usages = await client.findUsages(path, { line, column });
+            const usages = await usagesOf(client, folder, path, { line, column });
 
             return usageSnippets(usages, folder, (used) => client.textOf(used));
         },

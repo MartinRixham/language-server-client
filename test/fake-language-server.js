@@ -4,7 +4,8 @@
 // defined, which is where it is first, 'library' has that in a library, by names of
 // its own, or one that leads out of it, 'moved' has it at /project/made/Thing, if its
 // settings say that it can, 'late' finds nothing until it has said that it is ready,
-// 'range' tells of what each change is in place of, 'list' tells of the files it has
+// 'every' finds what is bad in all the files it has, 'range' tells of
+// what each change is in place of, 'list' tells of the files it has
 // been given instead, 'die' exits at the text "die", and 'gone' exits at once.
 
 import Gio from 'gi://Gio';
@@ -31,6 +32,8 @@ let modified = false;
 
 const send = (message) => output.write_all(encodeMessage({ jsonrpc: '2.0', ...message }), null);
 
+const pulls = ['pull', 'every'].includes(mode);
+
 const names = () => [...texts.keys()].map((uri) => uri.slice(uri.lastIndexOf('/') + 1)).join();
 
 const find = (uri) => texts.get(uri).split('\n').flatMap((text, line) => {
@@ -51,7 +54,7 @@ const take = (uri, version, text) => {
         System.exit(1);
     }
 
-    if (mode !== 'pull') {
+    if (!pulls) {
         // As some do, it escapes more than it must.
         send({
             method: 'textDocument/publishDiagnostics',
@@ -62,7 +65,7 @@ const take = (uri, version, text) => {
 
 const handlers = {
     'fake/text': ({ uri }) => ({ result: `bad ${uri}` }),
-    initialize: () => ({ result: { capabilities: mode === 'pull' ? {
+    initialize: () => ({ result: { capabilities: pulls ? {
         diagnosticProvider: {}, referencesProvider: true, definitionProvider: true, hoverProvider: {},
     } : {} } }),
     initialized: () => {
@@ -76,6 +79,8 @@ const handlers = {
 
         take(uri, version, text);
     },
+    'textDocument/didClose': ({ textDocument: { uri } }) => { texts.delete(uri); },
+    'fake/names': () => ({ result: names() }),
     'textDocument/diagnostic': ({ textDocument: { uri } }) => {
         if (!refused) {
             refused = true;
@@ -94,7 +99,8 @@ const handlers = {
             return { error: { code: -32801, message: 'Modified' } };
         }
 
-        const found = find(uri).filter(({ severity }) => severity === 1).map(({ range }) => ({ uri, range }));
+        const found = (mode === 'every' ? [...texts.keys()] : [uri]).flatMap((each) => find(each)
+            .filter(({ severity }) => severity === 1).map(({ range }) => ({ uri: each, range })));
         const isThere = found.some(({ range: { start } }) =>
             start.line === position.line && start.character === position.character);
 

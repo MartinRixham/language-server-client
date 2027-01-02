@@ -47,7 +47,9 @@ const C_LIBRARIES = [
 // ask for the text of what is defined where there is no file, and `optionsFor` gives
 // more options from the path of the first open file. `ownCommand` is how to run the
 // user's own, from its path and the folder, if not just by that. One that
-// `needsRange` does not take a whole new text as the protocol allows.
+// `needsRange` does not take a whole new text as the protocol allows. One that `lends`
+// looks for usages only in the project that an open file is in, which a project's
+// settings can leave its tests out of, so is given the files that may have some.
 
 // As the server has it with no such file, except that it takes in the whole folder.
 const JS_PROJECT = {
@@ -130,6 +132,7 @@ const SERVERS = [
             js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascriptreact',
             ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'typescriptreact',
         },
+        lends: true,
         project: {
             names: ['tsconfig.json', 'jsconfig.json'],
             file: { name: 'jsconfig.json', language: 'jsonc', text: JSON.stringify(JS_PROJECT) },
@@ -141,6 +144,7 @@ const SERVERS = [
         downloaded: 'pyright/langserver.index.js',
         isolated: { sees: PYTHONS },
         languages: { py: 'python', pyi: 'python' },
+        lends: true,
     },
     {
         name: 'Rust',

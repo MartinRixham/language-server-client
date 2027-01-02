@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "target": "ES2022",
+    "outDir": "distribution",
+    "strict": true
+  },
+  "include": ["source"]
+}
