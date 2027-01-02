@@ -92,12 +92,18 @@ describe('what a server is told of a folder', () => {
         expect((await luaSettings(folder)).Lua.workspace.library).toContain('${3rd}/busted/library');
     });
 
-    it('is what a game in Lua is given, only if it is one', async () => {
+    it('is what a game or a plugin in Lua is given, only if it is one', async () => {
         write('main.lua', 'local glove = {}\nglove.on()\n');
-        expect((await luaSettings(folder)).Lua.workspace.library).toEqual([]);
+        write('a.lua', 'local my = {}\nmy.vim.api.b()\n');
+        const { Lua: none } = await luaSettings(folder);
+        expect(none.workspace.library).toEqual([]);
+        expect(none.diagnostics).toBe(undefined);
 
         write('main.lua', 'function love.draw() end\n');
-        expect((await luaSettings(folder)).Lua.workspace.library).toEqual(['${3rd}/love2d/library']);
+        write('a.lua', 'vim.api.b()\n');
+        const { Lua: both } = await luaSettings(folder);
+        expect(both.workspace.library).toEqual(['${3rd}/love2d/library']);
+        expect(both.diagnostics).toEqual({ globals: ['vim'] });
     });
 
     it('is which tags Go\'s tests need, but not those that leave anything out', async () => {

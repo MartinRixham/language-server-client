@@ -228,6 +228,12 @@ const PROJECTS = {
         source: 'greeter.lua',
         usages: { 'greeter.lua': 1, 'main.lua': 1 },
     },
+    'lua-neovim': {
+        like: 'numToStr/Comment.nvim',
+        tests: ['plugin/greeter.lua'],
+        source: 'lua/greeter/init.lua',
+        usages: { 'lua/greeter/init.lua': 1, 'plugin/greeter.lua': 1 },
+    },
     'shell-script': {
         like: 'nvm-sh/nvm',
         // There are none in Shell.

@@ -124,8 +124,8 @@ Some of what a project does not tell its server, the app works out:
   `setup.py`, `setup.cfg` or `manage.py`, and in `src`, `lib` and `python` there.
 - Rust's features are those that `package.metadata.docs.rs` in `Cargo.toml` names, if it does.
 - Go's tests are also found if they need a build tag, unless other files need its absence.
-- Lua's tests can use Busted, if there are any called `*_spec.lua`, and games can
-  use LÖVE.
+- Lua's tests can use Busted, if there are any called `*_spec.lua`, games can use LÖVE, and
+  plugins for Neovim can use `vim`.
 - C++ is of the version that CMake, Meson or Make is told, if that is newer than `clangd`'s own.
 
 If you open a Rust file in a project that has a `Cargo.toml`, and have no Cargo,
