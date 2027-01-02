@@ -8,7 +8,7 @@ import { goSettings, testTagsIn } from '../src/launcher/go.js';
 import { sourcePathsIn } from '../src/launcher/java.js';
 import { luaSettings } from '../src/launcher/lua.js';
 import { pythonSettings } from '../src/launcher/python.js';
-import { ownRustOptions } from '../src/launcher/rust.js';
+import { featuresOf, ownRustOptions } from '../src/launcher/rust.js';
 import { typescriptSettings, withoutBaseUrl } from '../src/launcher/typescript.js';
 import { removeTree } from './remove-tree.js';
 
@@ -82,6 +82,16 @@ describe('what a server is told of a folder', () => {
         write('src/tests/a/CTest.java', 'package a ;\n');
         write('wrong/E.java', 'package f;\n');
         expect(await sourcePathsIn(folder)).toEqual(['src/main', 'src/tests']);
+    });
+
+    it('is the features that a Rust project is documented with', () => {
+        const package_ = '[package]\nname = "a"\n';
+        const features = '[features]\nfull = [\n  "b",\n]\n';
+        expect(featuresOf([`${package_}${features}[package.metadata.docs.rs]\nall-features = true\n`, package_])).toBe('all');
+        expect(featuresOf([`${features}[package.metadata.docs.rs]\nfeatures = [\n  "full",\n  "c",\n]\n`])).toEqual(['full', 'c']);
+        expect(featuresOf([`${package_}${features}`])).toBe(null);
+        expect(featuresOf([`${package_}[package.metadata.docs.rs]\nall-features = true\n`])).toBe(null);
+        expect(featuresOf([`${features}[package.metadata.docs.rs]\nall-features = true\n`, features])).toBe(null);
     });
 
     it('is where Rust has a project that is far down, and never to run what is in it', async () => {

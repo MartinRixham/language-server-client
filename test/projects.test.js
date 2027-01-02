@@ -119,6 +119,11 @@ const PROJECTS = {
         source: 'crates/greeting/src/lib.rs',
         usages: { 'crates/core/main.rs': 1, 'crates/greeting/src/lib.rs': 1, 'tests/tests.rs': 2 },
     },
+    'rust-features': {
+        like: 'dtolnay/syn',
+        source: 'src/greeting.rs',
+        usages: { 'src/greeting.rs': 1, 'src/lib.rs': 1, 'tests/greet.rs': 2 },
+    },
     'rust-native': {
         like: 'elixir-explorer/explorer',
         source: 'native/greeter/src/lib.rs',

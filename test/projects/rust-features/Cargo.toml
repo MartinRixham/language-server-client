@@ -1,0 +1,12 @@
+[package]
+name = "greeter"
+version = "1.0.0"
+edition = "2021"
+
+[features]
+default = []
+full = ["greeting"]
+greeting = []
+
+[package.metadata.docs.rs]
+all-features = true

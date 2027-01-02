@@ -100,8 +100,8 @@ const rustContainer = {
         RUSTUP_TOOLCHAIN: RUST,
         ...(lock && { CARGO_RESOLVER_LOCKFILE_PATH: lock }),
     }),
-    options: ({ inside, projects, library }) => ({
-        ...rustOptions(inside, projects, {
+    options: async ({ inside, projects, library }) => ({
+        ...await rustOptions(inside, projects, {
             buildScripts: { enable: true },
             sysrootSrc: `${library}/library`,
             extraEnv: { CARGO_NET_OFFLINE: 'true' },
