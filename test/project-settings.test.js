@@ -92,6 +92,14 @@ describe('what a server is told of a folder', () => {
         expect((await luaSettings(folder)).Lua.workspace.library).toContain('${3rd}/busted/library');
     });
 
+    it('is what a game in Lua is given, only if it is one', async () => {
+        write('main.lua', 'local glove = {}\nglove.on()\n');
+        expect((await luaSettings(folder)).Lua.workspace.library).toEqual([]);
+
+        write('main.lua', 'function love.draw() end\n');
+        expect((await luaSettings(folder)).Lua.workspace.library).toEqual(['${3rd}/love2d/library']);
+    });
+
     it('is which tags Go\'s tests need, but not those that leave anything out', async () => {
         const tagged = (path, line) => ({ path, line: `//go:build ${line}` });
         expect(testTagsIn([

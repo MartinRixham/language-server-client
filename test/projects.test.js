@@ -222,6 +222,12 @@ const PROJECTS = {
         source: 'greeter.lua',
         usages: { 'greeter.lua': 1, 'spec/greeter_spec.lua': 1 },
     },
+    'lua-love': {
+        like: 'a327ex/BYTEPATH',
+        tests: ['main.lua'],
+        source: 'greeter.lua',
+        usages: { 'greeter.lua': 1, 'main.lua': 1 },
+    },
     'shell-script': {
         like: 'nvm-sh/nvm',
         // There are none in Shell.
