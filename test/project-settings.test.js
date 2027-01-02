@@ -34,6 +34,9 @@ describe('what a server is told of a folder', () => {
         expect(quotedIn(paths, [include('/p/db/a.c', 'a.h'), include('/p/test/c.c', '../lib/b.h'), include('/p/db/a.c', 'd.h')]))
             .toEqual([]);
 
+        // In angle brackets, it is not looked for beside it.
+        expect(quotedIn(paths, [include('/p/db/a.c', 'a.h')], true)).toEqual(['/p/db']);
+
         write('lib/b.h');
         write('lib/b.ipp');
         write('test/c.c', '#  include "b.h"\n#include <stdio.h>\n');
@@ -43,6 +46,14 @@ describe('what a server is told of a folder', () => {
             .toEqual(['clang', '-iquote', `${folder}/lib`, `${folder}/test/c.c`]);
         expect(changes[`${folder}/lib/b.ipp`].compilationCommand).toContain('-xc++-header');
         expect(Object.keys(changes)).not.toContain(`${folder}/lib/b.h`);
+    });
+
+    it('is where C has what it includes in angle brackets, after the system\'s own', async () => {
+        write('a/b.h');
+        write('a/c.c', '#include <a/b.h>\n#include <stdio.h>\n');
+        const { compilationDatabaseChanges: changes } = await clangProject(
+            ['a/b.h', 'a/c.c'].map((name) => `${folder}/${name}`), folder, ['*.c', '*.h']);
+        expect(changes[`${folder}/a/c.c`].compilationCommand).toEqual(['clang', '-idirafter', folder, `${folder}/a/c.c`]);
     });
 
     it('is where each Python project has its modules', async () => {

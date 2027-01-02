@@ -178,6 +178,11 @@ const PROJECTS = {
         source: 'include/greeter/greeter.ipp',
         usages: { 'include/greeter/greeter.hpp': 1, 'include/greeter/greeter.ipp': 1, 'test/greeter_test.cpp': 1 },
     },
+    'cpp-angled': {
+        like: 'facebook/folly',
+        source: 'greeter/text/Greeter.cpp',
+        usages: { 'greeter/text/Greeter.cpp': 1, 'greeter/text/Greeter.h': 1, 'greeter/text/test/GreeterTest.cpp': 1 },
+    },
     'php-composer': {
         like: 'Seldaek/monolog',
         source: 'src/Greeter/Greeter.php',

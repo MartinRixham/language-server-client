@@ -16,15 +16,16 @@ const MAX_DIRECTORIES = 100;
 const includesIn = (paths) => [...new Set(paths.filter((path) => HEADER.test(path))
     .flatMap((path) => path.match(/^.*?\/include(?=\/)/) ?? []))];
 
-// Where else there has to be looked for what files include in quotes, as [{ path, name }],
+// Where else there has to be looked for what files include, as [{ path, name }],
 // for it to be one of the headers at `paths`. Those that are most often of use are first.
-export function quotedIn(paths, includes) {
+// What is in angle brackets, if it `isAngled`, is not looked for beside the file.
+export function quotedIn(paths, includes, isAngled = false) {
     const headers = Map.groupBy(paths.filter((path) => HEADER.test(path)), (path) => GLib.path_get_basename(path));
     const all = new Set(paths);
     const counts = new Map();
 
     for (const { path, name } of includes) {
-        if (all.has(GLib.canonicalize_filename(name, GLib.path_get_dirname(path)))) continue;
+        if (!isAngled && all.has(GLib.canonicalize_filename(name, GLib.path_get_dirname(path)))) continue;
 
         for (const header of headers.get(GLib.path_get_basename(name)) ?? []) {
             if (header.endsWith(`/${name}`)) {
@@ -39,14 +40,17 @@ export function quotedIn(paths, includes) {
 
 // What clangd would run for each by itself, once it is open, if it knew of those.
 export async function clangProject(paths, folder, patterns) {
-    const includes = (await linesIn(folder, '^[[:space:]]*#[[:space:]]*include[[:space:]]*"', patterns))
-        .map(({ path, line }) => ({ path, name: line.match(/"([^"]*)"/)?.[1] }))
+    const lines = await linesIn(folder, '^[[:space:]]*#[[:space:]]*include[[:space:]]*["<]', patterns);
+    const included = (pattern) => lines.map(({ path, line }) => ({ path, name: line.match(pattern)?.[1] }))
         .filter(({ name }) => name);
+    const known = includesIn(paths);
 
     const options = [
-        ...includesIn(paths).map((directory) => `-I${directory}`),
-        // Not for what is in angle brackets, as a project can have its own string.h.
-        ...quotedIn(paths, includes).flatMap((directory) => ['-iquote', directory]),
+        ...known.map((directory) => `-I${directory}`),
+        ...quotedIn(paths, included(/include\s*"([^"]*)"/)).flatMap((directory) => ['-iquote', directory]),
+        // After the system's own, as a project can have its own string.h.
+        ...quotedIn(paths, included(/include\s*<([^>]*)>/), true).filter((directory) => !known.includes(directory))
+            .flatMap((directory) => ['-idirafter', directory]),
     ];
 
     return {
