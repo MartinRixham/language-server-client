@@ -1,6 +1,6 @@
 import GLib from 'gi://GLib';
 
-import { filesIn } from './project.js';
+import { linesIn } from './project.js';
 
 // TypeScript 7 no longer has `baseUrl`, by which many projects import from their top, as in
 // 'src/name'. It has its server see the settings that have that as if they said the same
@@ -40,9 +40,10 @@ export function withoutBaseUrl(text) {
 // The settings in a folder to give the server in place of what is on disk, as
 // LanguageClient's provide takes them.
 export async function typescriptSettings(folder) {
-    const paths = await filesIn(folder, [':(glob)**/tsconfig*.json', ':(glob)**/jsconfig*.json', ':(exclude,glob)**/node_modules/**']);
+    // Those that others extend can have any name.
+    const lines = await linesIn(folder, '"baseUrl"[[:space:]]*:', ['*.json', ':(exclude,glob)**/node_modules/**']);
 
-    return paths.flatMap((path) => {
+    return [...new Set(lines.map(({ path }) => path))].flatMap((path) => {
         const settings = withoutBaseUrl(new TextDecoder().decode(GLib.file_get_contents(path)[1]));
 
         return settings ? [{ path, language: 'jsonc', text: JSON.stringify(settings) }] : [];

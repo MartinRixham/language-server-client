@@ -52,6 +52,11 @@ const PROJECTS = {
         source: 'src/greeter.ts',
         usages: { 'src/greeter.ts': 1, 'test/greeter.spec.ts': 2 },
     },
+    'typescript-shared-config': {
+        like: 'inclusion-numerique/mediature',
+        source: 'packages/greeter/src/greeter.ts',
+        usages: { 'packages/greeter/src/greeter.ts': 1, 'packages/greeter/test/greeter.spec.ts': 2 },
+    },
     'typescript-source-only': {
         like: 'sindresorhus/ky',
         source: 'source/index.ts',

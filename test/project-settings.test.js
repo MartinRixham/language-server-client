@@ -124,5 +124,11 @@ describe('what a server is told of a folder', () => {
         write('a/tsconfig.json', '{}');
         write('node_modules/b/tsconfig.json', '{ "compilerOptions": { "baseUrl": "." } }');
         expect((await typescriptSettings(folder)).map(({ path }) => path)).toEqual([`${folder}/tsconfig.json`]);
+
+        // Others can extend one of any name, but not all that have it are settings.
+        write('config/base.json', '{ "compilerOptions": { "baseUrl": "." } }');
+        write('cypress.json', '{ "baseUrl": "http://localhost" }');
+        expect((await typescriptSettings(folder)).map(({ path }) => path).toSorted())
+            .toEqual([`${folder}/config/base.json`, `${folder}/tsconfig.json`]);
     });
 });
