@@ -61,7 +61,10 @@ const C_LIBRARIES = [
 // defined, if that is in a file that it `omits`. It does not find those that are linked
 // by what is `unlinked` in a file, though it does find what they are defined as. One that
 // is `late` can answer as if a change that it was just told of had not been made.
-// A file with no extension is for the one whose `firstLine` it has, if any is.
+// A file with no extension is for the one whose `firstLine` it has, if any is. `files` has the
+// languages of those that are known by the whole of their name, such as what a project is built by.
+// A server fails to find definitions from those in the languages that are `undefining`, though it
+// says that it can.
 // `configuration` gives what to tell a server that asks for its settings in a folder, and
 // `provides` the files that it is to see in place of those there.
 
@@ -227,6 +230,9 @@ const SERVERS = [
     {
         command: ['gopls'],
         languages: { go: 'go' },
+        // It finds what is wrong in these too.
+        files: { 'go.mod': 'go.mod', 'go.work': 'go.work' },
+        undefining: ['go.mod', 'go.work'],
         configuration: goSettings,
     },
     {
@@ -295,6 +301,9 @@ const JSONC = /^[jt]sconfig(\..+)?\.json$/i;
 // protocol calls it. Null if there is no server to look for. With no extension, its text
 // may say, if that is given.
 export function serverFor(name, text = '') {
+    const named = SERVERS.find(({ files = {} }) => Object.hasOwn(files, name));
+    if (named) return { server: named, language: named.files[name] };
+
     const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
     const server = SERVERS.find(({ languages }) => Object.hasOwn(languages, extension));
 

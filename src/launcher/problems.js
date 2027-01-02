@@ -254,6 +254,9 @@ export function problemApi(find = findServer, contain = containServer, { get = d
 
         // The same as findsUsages and findUsages, for where it is defined.
         async findsDefinitions(path) {
+            const { server, language } = foundFor(path) ?? {};
+            if (server?.undefining?.includes(language)) return false;
+
             const client = await clientFor(path);
 
             return !!client?.has(path) && client.findsDefinitions();

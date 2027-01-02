@@ -23,6 +23,12 @@ it('knows the server and language of a file by its name', () => {
     // It would be downloaded for any Gradle project.
     expect(serverFor('build.gradle.kts')).toBe(null);
     expect(serverFor('constructor')).toBe(null);
+    // By the whole of its name, as others that end in the same way are something else.
+    expect(serverFor('go.mod').language).toBe('go.mod');
+    expect(serverFor('go.work').language).toBe('go.work');
+    expect(serverFor('go.mod').server).toBe(serverFor('a.go').server);
+    expect(serverFor('a.mod')).toBe(null);
+    expect(serverFor('go.sum')).toBe(null);
     expect(serverFor('a.txt')).toBe(null);
     // Or by what it says runs it, if it has no extension.
     expect(serverFor('install', '#!/usr/bin/env bash\n').language).toBe('shellscript');
@@ -292,6 +298,16 @@ describe('finding problems', () => {
         expect((await problemsOf(1)).length).toBe(1);
         api.openDocument('/project', path, 1, 'bad');
         expect((await problemsOf(1)).length).toBe(1);
+        expect(started).toBe(1);
+    });
+
+    it('does not offer definitions where the server would fail to find them', async () => {
+        use('pull');
+        await api.openDocument('/project', '/project/a.go', 1, 'bad');
+        await api.openDocument('/project', '/project/go.mod', 1, 'bad');
+        expect(await api.findsDefinitions('/project/a.go')).toBe(true);
+        expect(await api.findsDefinitions('/project/go.mod')).toBe(false);
+        expect(await api.findsUsages('/project/go.mod')).toBe(true);
         expect(started).toBe(1);
     });
 

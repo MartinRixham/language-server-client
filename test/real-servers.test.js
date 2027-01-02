@@ -246,3 +246,101 @@ describe('with nothing to say what is in the project, usages in a file that is n
         }, DOWNLOAD_TIME);
     }
 });
+
+// Each has a mistake on `line`, from 0, that `right` does not.
+const BUILD_FILES = {
+    'go.mod, of a word that means nothing': {
+        name: 'go.mod',
+        line: 4,
+        wrong: 'module example.com/a\n\ngo 1.21\n\nrequir example.com/b v0.0.0\n',
+        right: 'module example.com/a\n\ngo 1.21\n',
+    },
+    'go.mod, of a version that is missing': {
+        name: 'go.mod',
+        line: 4,
+        wrong: 'module example.com/a\n\ngo 1.21\n\nrequire example.com/b\n',
+        right: 'module example.com/a\n\ngo 1.21\n',
+    },
+    'go.work, of a module that is not there': {
+        name: 'go.work',
+        line: 2,
+        wrong: 'go 1.21\n\nuse ./missing\n',
+        right: 'go 1.21\n\nuse ./b\n',
+    },
+};
+
+describe('in what a Go project is built by', () => {
+    let folder;
+    let api;
+
+    const write = (name, text) => {
+        GLib.mkdir_with_parents(GLib.path_get_dirname(`${folder}/${name}`), 0o700);
+        GLib.file_set_contents(`${folder}/${name}`, text);
+    };
+
+    // The problems in a version of a file, once they are as `isRight` has them.
+    const problemsOf = async (path, version, isRight) => {
+        for (;;) {
+            const news = (await api.nextProblems()).find((each) => each.path === path && each.version === version);
+            if (news && isRight(news.problems)) return news.problems;
+        }
+    };
+
+    beforeEach(async () => {
+        if (!await canBeHad('go.mod')) {
+            pending('the app cannot download its server, and it is not installed');
+        }
+
+        folder = GLib.Dir.make_tmp('lsc-XXXXXX');
+        api = problemApi();
+        write('b/go.mod', 'module example.com/b\n\ngo 1.21\n');
+        write('b/b.go', 'package b\n\nfunc B() int { return 1 }\n');
+    });
+
+    afterEach(() => {
+        api?.stopServers();
+
+        if (folder) {
+            removeTree(Gio.File.new_for_path(folder));
+        }
+
+        folder = null;
+        api = null;
+    });
+
+    for (const [what, { name, line, wrong, right }] of Object.entries(BUILD_FILES)) {
+        it(`a mistake is found in ${what}`, async () => {
+            const path = `${folder}/${name}`;
+            write(name, wrong);
+            await openAsUser(api, folder, path, 1, wrong);
+            const [problem] = await problemsOf(path, 1, (problems) => problems.length);
+            expect(problem.start.line).toBe(line);
+            expect(problem.severity).toBe('error');
+
+            await api.changeDocument(path, 2, right);
+            expect(await problemsOf(path, 2, (problems) => !problems.length)).toEqual([]);
+            await api.changeDocument(path, 3, wrong);
+            expect((await problemsOf(path, 3, (problems) => problems.length))[0].start.line).toBe(line);
+        }, DOWNLOAD_TIME);
+    }
+
+    it('usages are found of a module, but not definitions', async () => {
+        const text = 'module example.com/a\n\ngo 1.21\n\nrequire example.com/b v0.0.0\n\nreplace example.com/b => ../b\n';
+        const path = `${folder}/a/go.mod`;
+        write('a/go.mod', text);
+        write('a/a.go', 'package a\n\nimport "example.com/b"\n\nvar A = b.B()\n');
+        write('go.work', 'go 1.21\n\nuse (\n\t./a\n\t./b\n)\n');
+        await openAsUser(api, folder, path, 1, text);
+        expect(await api.findsUsages(path)).toBe(true);
+        expect(await api.findsDefinitions(path)).toBe(false);
+        let found = [];
+
+        for (let tries = 0; tries < TRIES && !found.includes('a/a.go'); tries++) {
+            const { files } = await api.findUsages(folder, path, 4, 'require example.com/'.length);
+            found = files.map((file) => file.name);
+            await delay();
+        }
+
+        expect(found).toContain('a/a.go');
+    }, DOWNLOAD_TIME);
+});

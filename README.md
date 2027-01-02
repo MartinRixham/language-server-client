@@ -98,6 +98,8 @@ files if there is no `Cargo.toml`, from each `main.rs` or `lib.rs`.
 | C, C++                 | clangd, or on Arm your own, if it is in your `PATH`         |
 | Go                     | your own `gopls`, if it is in your `PATH`                   |
 
+Go's finds mistakes in `go.mod` and `go.work` too.
+
 The Flatpak runs them on the host, outside its sandbox, where your compilers and
 packages are. For that it has permission to run any command there. `rust-analyzer`
 is told not to run build scripts or macros, as opening a folder should not run
