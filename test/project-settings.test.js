@@ -8,6 +8,7 @@ import { goSettings, testTagsIn } from '../src/launcher/go.js';
 import { sourcePathsIn } from '../src/launcher/java.js';
 import { luaSettings } from '../src/launcher/lua.js';
 import { pythonSettings } from '../src/launcher/python.js';
+import { ownRustOptions } from '../src/launcher/rust.js';
 import { typescriptSettings, withoutBaseUrl } from '../src/launcher/typescript.js';
 import { removeTree } from './remove-tree.js';
 
@@ -81,6 +82,15 @@ describe('what a server is told of a folder', () => {
         write('src/tests/a/CTest.java', 'package a ;\n');
         write('wrong/E.java', 'package f;\n');
         expect(await sourcePathsIn(folder)).toEqual(['src/main', 'src/tests']);
+    });
+
+    it('is where Rust has a project that is far down, and never to run what is in it', async () => {
+        const cargo = { buildScripts: { enable: false } };
+        write('near/Cargo.toml');
+        expect(await ownRustOptions(folder)).toEqual({ cargo });
+        removeTree(Gio.File.new_for_path(`${folder}/near`));
+        write('native/a/Cargo.toml');
+        expect(await ownRustOptions(folder)).toEqual({ linkedProjects: [`${folder}/native/a/Cargo.toml`], cargo });
     });
 
     it('is settings for TypeScript that say with paths what baseUrl did', async () => {

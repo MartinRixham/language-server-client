@@ -33,6 +33,14 @@ describe('what to tell a server of a folder', () => {
         });
     }
 
+    it('is what is found, if there is something that says', async () => {
+        const found = async (path) => ({ path });
+        expect((await projectIn(folder, { ...project, found })).options).toHaveSize(2);
+        write('in/made.json');
+        expect(await projectIn(folder, { ...project, found })).toEqual({ options: { path: folder } });
+        expect(await projectIn(`${folder}/in`, { ...project, found })).toEqual({ options: { path: `${folder}/in` } });
+    });
+
     it('is nothing if a directory above says, or no file matches, or there is no need', async () => {
         expect(await projectIn(folder, { ...project, patterns: ['*.d'] })).toEqual({});
         expect(await projectIn(folder)).toEqual({});

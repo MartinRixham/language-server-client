@@ -31,12 +31,19 @@ const succeeds = async (argv) => await outputOf(onHost(argv)) !== null;
 const namesIn = (directory) => [...Gio.File.new_for_path(directory).enumerate_children('standard::name',
     Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null)].map((info) => info.get_name());
 
+// How many directories down to look for a project.
+const MAX_DEPTH = 3;
+
+// What has others' projects in it, or what was built.
+const NOT_OWN = /^(\..*|node_modules|vendor|third_party|target|build|dist)$/;
+
 // What of a folder is a project, by where there is a file with one of these names:
 // { root, projects }. The projects are the nearest directory that has one, from
-// the folder up, or else those in the folder. The root has all that they may need in
+// the folder up, or else those in the folder, or, if it is to look `deep`, in the nearest
+// to the top of what is in it, but not in other repositories. The root has all that they may need in
 // it, up to the highest directory that has one, short of the user's home. If it is to
 // be the `whole` of a project, it is that alone if there is one in the folder.
-export function projectsOf(folder, names, whole = false, home = GLib.get_home_dir()) {
+export function projectsOf(folder, names, { whole = false, deep = false, home = GLib.get_home_dir() } = {}) {
     const isProject = (directory) => names.some((name) => exists(join(directory, name)));
     const above = [];
 
@@ -48,9 +55,17 @@ export function projectsOf(folder, names, whole = false, home = GLib.get_home_di
 
     if (above.length) return { root: above.at(-1), projects: [above[0]] };
 
-    const projects = namesIn(folder)
-        .map((name) => join(folder, name))
-        .filter(isProject);
+    let directories = [folder];
+    let projects = [];
+
+    for (let depth = 0; depth < (deep ? MAX_DEPTH : 1) && !projects.length; depth++) {
+        directories = directories.flatMap((directory) => namesIn(directory)
+            .filter((name) => depth === 0 || !NOT_OWN.test(name))
+            .map((name) => join(directory, name)))
+            .filter((path) => GLib.file_test(path, GLib.FileTest.IS_DIR));
+        projects = directories.filter(isProject);
+        directories = directories.filter((path) => !NOT_OWN.test(GLib.path_get_basename(path)) && !exists(join(path, '.git')));
+    }
 
     return { root: whole && projects.length === 1 ? projects[0] : folder, projects };
 }
@@ -207,7 +222,7 @@ export async function containServer(server, folder, tell, get, agrees) {
     if (!container) return null;
 
     const { name, image, images = {}, installed, imports } = container;
-    const { root, projects } = projectsOf(folder, container.projects, container.whole);
+    const { root, projects } = projectsOf(folder, container.projects, { whole: container.whole, deep: container.deep });
     if (!projects.length && !container.alone) return null;
     if (installed && await succeeds(['sh', '-c', installed])) return null;
 

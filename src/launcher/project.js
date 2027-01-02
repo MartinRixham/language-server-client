@@ -53,9 +53,14 @@ export async function linesIn(folder, expression, patterns) {
 
 // What to tell a server of what is in a folder, if nothing there does: { options,
 // file }, which are more options to start it with, and a file to give it as if it
-// were there, { path, language, text }. Either can be undefined.
-export async function projectIn(folder, { names, patterns, options, file } = {}) {
-    if (!names || hasAbove([folder], names)) return {};
+// were there, { path, language, text }. Either can be undefined. If something does, there
+// are only those options that `found` gives.
+export async function projectIn(folder, { names, patterns, options, file, found } = {}) {
+    if (!names) return {};
+
+    const withFound = async () => (found ? { options: await found(folder) } : {});
+
+    if (hasAbove([folder], names)) return withFound();
 
     if (file) {
         return { file: { ...file, path: join(folder, file.name) } };
@@ -63,7 +68,8 @@ export async function projectIn(folder, { names, patterns, options, file } = {})
 
     const paths = await filesIn(folder, patterns);
 
-    if (!paths.length || paths.length > MAX_FILES || hasAbove(paths.map((path) => GLib.path_get_dirname(path)), names)) return {};
+    if (!paths.length || paths.length > MAX_FILES) return {};
+    if (hasAbove(paths.map((path) => GLib.path_get_dirname(path)), names)) return withFound();
 
     return { options: await options(paths, folder, patterns) };
 }

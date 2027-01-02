@@ -7,6 +7,7 @@ import { kotlinContainer, kotlinSources } from './kotlin.js';
 import { luaSettings } from './lua.js';
 import { pythonSettings } from './python.js';
 import { rubyCommand, rubyContainer, rubyOptions } from './ruby.js';
+import { ownRustOptions, rustOptions } from './rust.js';
 import { scalaContainer } from './scala.js';
 import { typescriptSettings } from './typescript.js';
 
@@ -35,11 +36,11 @@ const C_LIBRARIES = [
 // stop it from running any other program, or `isolated`, which has the options of
 // isolate.js, and what it `keeps` in a project.
 //
-// Some know only the open files, and what those import, unless there is a file in
-// the folder that says what else is in the project. `project` is what to tell the
-// server if there is none of its `names`, without writing anything: a `file` to
-// give it as if it were there, or `options` from the paths of those that match
-// Git's `patterns`.
+// Some know only the open files, and what those import, unless there is a file in the
+// folder that says what else is in the project. `project` is what to tell the server if
+// there is none of its `names`, or if there is, by what it `found`, without writing
+// anything: a `file` to give it as if it were there, or `options` from the paths of those
+// that match Git's `patterns`.
 //
 // `container` is for one that needs a compiler, which the user may not have: see
 // container.js. If what is `installed` fails and there is a `project` file, the
@@ -82,6 +83,7 @@ const RUST = '1.101.0';
 const rustContainer = {
     name: 'Rust',
     projects: ['Cargo.toml'],
+    deep: true,
     lock: 'Cargo.lock',
     // Where rust-analyzer looks too.
     installed: 'PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin"; command -v cargo && command -v rustc',
@@ -98,12 +100,12 @@ const rustContainer = {
         RUSTUP_TOOLCHAIN: RUST,
         ...(lock && { CARGO_RESOLVER_LOCKFILE_PATH: lock }),
     }),
-    options: ({ library }) => ({
-        cargo: {
+    options: ({ inside, projects, library }) => ({
+        ...rustOptions(inside, projects, {
             buildScripts: { enable: true },
             sysrootSrc: `${library}/library`,
             extraEnv: { CARGO_NET_OFFLINE: 'true' },
-        },
+        }),
         procMacro: { enable: true },
     }),
 };
@@ -174,6 +176,7 @@ const SERVERS = [
             names: ['Cargo.toml', 'rust-project.json', '.rust-project.json'],
             patterns: [':(glob)**/main.rs', ':(glob)**/lib.rs'],
             options: rustProject,
+            found: ownRustOptions,
         },
         container: rustContainer,
     },

@@ -119,6 +119,11 @@ const PROJECTS = {
         source: 'crates/greeting/src/lib.rs',
         usages: { 'crates/core/main.rs': 1, 'crates/greeting/src/lib.rs': 1, 'tests/tests.rs': 2 },
     },
+    'rust-native': {
+        like: 'elixir-explorer/explorer',
+        source: 'native/greeter/src/lib.rs',
+        usages: { 'native/greeter/src/lib.rs': 2, 'native/greeter/tests/greet.rs': 2 },
+    },
     'c-cmake': {
         like: 'DaveGamble/cJSON',
         source: 'greeter.c',
