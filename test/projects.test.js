@@ -157,6 +157,11 @@ const PROJECTS = {
         source: 'greeter.go',
         usages: { 'greeter.go': 1, 'greeter_test.go': 1 },
     },
+    'ruby-gem': {
+        like: 'rack/rack',
+        source: 'lib/greeter.rb',
+        usages: { 'lib/greeter.rb': 1, 'test/greeter_test.rb': 1 },
+    },
 };
 
 const IS_TEST = /(^|\/)(tests?|__tests__)\/|[._](test|spec)\./;
@@ -177,6 +182,7 @@ const MISTAKES = {
     kotlin: ['greet("Ada")', 'greet(1)'],
     scala: ['greet("Ada")', 'greet(1)'],
     go: ['greet("Ada")', 'greet(1)'],
+    ruby: ["greet('Ada')", "greet('Ada'))"],
 };
 
 const HERE = Gio.File.new_for_uri(import.meta.url).get_parent().get_child('projects');

@@ -150,6 +150,23 @@ it('has the user\'s own Ruby server run nothing of the project\'s', () => {
     expect(rubyCommand('/bin/ruby-lsp', '/a b')).toEqual(['env', '--chdir=/a b', 'BUNDLE_GEMFILE=/dev/null', '/bin/ruby-lsp']);
 });
 
+it('waits for a server to take in a change before asking of it, if it has to', async () => {
+    let client;
+
+    try {
+        const problems = await new Promise((resolve) => {
+            client = new LanguageClient([GLib.find_program_in_path('gjs'), '-m', SERVER, 'behind'], '/project', {},
+                (path, version, found) => version === 2 && resolve(found), { late: true });
+            client.open('/project/a.rb', 'ruby', 1, 'bad');
+            client.change('/project/a.rb', 2, 'good');
+        });
+        expect(problems).toEqual([]);
+    }
+    finally {
+        client.stop();
+    }
+});
+
 it('a server has the files it is lent only while they are of use, unless they are opened', async () => {
     const client = new LanguageClient([GLib.find_program_in_path('gjs'), '-m', SERVER, 'every'], '/project', {}, () => { });
     const names = async () => (await client.request('fake/names')).result;

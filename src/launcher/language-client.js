@@ -129,6 +129,12 @@ export class LanguageClient {
     // Whether a change has to say what it is in place of, even if that is everything.
     #needsRange;
 
+    // Whether the server answers what it is asked before it takes in a change.
+    #late;
+
+    // Resolves when it has taken in the last one.
+    #settled = Promise.resolve();
+
     // Whether a notification says that the server knows the whole project, if it does say.
     #isReady;
 
@@ -154,9 +160,10 @@ export class LanguageClient {
     // the one they are of, as far as the server says. Any other notification is
     // given to onNotification(method, params).
     constructor(argv, folder, options, onProblems, {
-        sources = null, onNotification = () => { }, configuration, moved, isReady, needsRange = false,
+        sources = null, onNotification = () => { }, configuration, moved, isReady, needsRange = false, late = false,
     } = {}) {
         this.#needsRange = needsRange;
+        this.#late = late;
         this.#isReady = isReady;
         this.#ready = isReady ? new Promise((resolve) => { this.#setReady = resolve; }) : Promise.resolve();
         this.#configuration = configuration;
@@ -399,6 +406,7 @@ export class LanguageClient {
     // What the server answers of a place in an open file.
     async #ask(method, path, { line, column }, params = {}) {
         await this.#ready;
+        await this.#settled;
 
         for (let tries = 0; ; tries++) {
             const { result, error } = await this.#request(method, {
@@ -430,6 +438,13 @@ export class LanguageClient {
             textDocument: { uri: this.#uriOf(path), version },
             contentChanges: [{ range, text }],
         });
+
+        if (this.#late) {
+            // It takes all but this in turn, and has an answer even though there is no
+            // such thing.
+            this.#settled = this.#request('lsc/settled', {});
+        }
+
         this.pull(path);
     }
 
@@ -447,6 +462,7 @@ export class LanguageClient {
 
         const document = this.#documents.get(path);
         const { version } = document;
+        await this.#settled;
 
         for (let tries = 0; this.#pulls && this.running && document.version === version; tries++) {
             const { result, error } = await this.#request('textDocument/diagnostic',

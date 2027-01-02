@@ -103,6 +103,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
                 moved: contained?.moved,
                 isReady: contained?.isReady,
                 needsRange: server.needsRange,
+                late: server.late,
             });
 
             if (file) {

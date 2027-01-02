@@ -51,7 +51,8 @@ const C_LIBRARIES = [
 // looks for usages only in the project that an open file is in, which a project's
 // settings can leave its tests out of, so is given the files that may have some. It does
 // not find those that are linked by what is `unlinked` in a file, though it does find
-// what they are defined as.
+// what they are defined as. One that is `late` can answer as if a change that it was just
+// told of had not been made.
 
 // As the server has it with no such file, except that it takes in the whole folder.
 const JS_PROJECT = {
@@ -207,6 +208,7 @@ const SERVERS = [
         languages: { rb: 'ruby', rake: 'ruby', gemspec: 'ruby', ru: 'ruby', gemfile: 'ruby', rakefile: 'ruby' },
         options: rubyOptions,
         needsRange: true,
+        late: true,
         container: rubyContainer,
     },
     {

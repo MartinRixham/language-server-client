@@ -4,8 +4,8 @@
 // defined, which is where it is first, 'library' has that in a library, by names of
 // its own, or one that leads out of it, 'moved' has it at /project/made/Thing, if its
 // settings say that it can, 'late' finds nothing until it has said that it is ready,
-// 'every' finds what is bad in all the files it has, 'range' tells of
-// what each change is in place of, 'list' tells of the files it has
+// 'every' finds what is bad in all the files it has, 'behind' takes in a change only once
+// it is asked for something else, 'range' tells of what each change is in place of, 'list' tells of the files it has
 // been given instead, 'die' exits at the text "die", and 'gone' exits at once.
 
 import Gio from 'gi://Gio';
@@ -27,12 +27,13 @@ const texts = new Map();
 let ready = false;
 let settled = false;
 let isLate = mode === 'late';
+let behind = null;
 let refused = false;
 let modified = false;
 
 const send = (message) => output.write_all(encodeMessage({ jsonrpc: '2.0', ...message }), null);
 
-const pulls = ['pull', 'every'].includes(mode);
+const pulls = ['pull', 'every', 'behind'].includes(mode);
 
 const names = () => [...texts.keys()].map((uri) => uri.slice(uri.lastIndexOf('/') + 1)).join();
 
@@ -77,9 +78,19 @@ const handlers = {
             send({ method: 'fake/changed', params: range });
         }
 
+        if (mode === 'behind') {
+            behind = [uri, version, text];
+            return;
+        }
+
         take(uri, version, text);
     },
     'textDocument/didClose': ({ textDocument: { uri } }) => { texts.delete(uri); },
+    'lsc/settled': () => {
+        take(...behind);
+
+        return { error: { code: -32601, message: 'No such method' } };
+    },
     'fake/names': () => ({ result: names() }),
     'textDocument/diagnostic': ({ textDocument: { uri } }) => {
         if (!refused) {
