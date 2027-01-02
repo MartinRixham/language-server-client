@@ -26,6 +26,11 @@ const READING_TIME = 1000;
 // of their paths. `like` is whose layout it has, and `directory` where it is, if not by
 // its own name. `made` is what a build would have left, from the path of the folder.
 const PROJECTS = {
+    'javascript-commonjs': {
+        like: 'expressjs/express',
+        source: 'lib/greeter.js',
+        usages: { 'lib/greeter.js': 2, 'test/greeter.js': 2 },
+    },
     'typescript-whole': {
         like: 'nestjs/typescript-starter',
         source: 'src/greeter.ts',
@@ -154,6 +159,7 @@ const IS_TEST = /(^|\/)(tests?|__tests__)\/|[._](test|spec)\./;
 // What to write in a test that is wrong, by the language: what it is in place of, and that.
 // If the server can tell, it is only wrong by how the source defines `greet`.
 const MISTAKES = {
+    javascript: ["greet('Ada')", "greet('Ada'))"],
     typescript: ["greet('Ada')", 'greet(1)'],
     python: ['greet("Ada")', 'greet(1)'],
     rust: ['greet("Ada")', 'greet()'],

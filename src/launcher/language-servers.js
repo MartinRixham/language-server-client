@@ -49,7 +49,9 @@ const C_LIBRARIES = [
 // user's own, from its path and the folder, if not just by that. One that
 // `needsRange` does not take a whole new text as the protocol allows. One that `lends`
 // looks for usages only in the project that an open file is in, which a project's
-// settings can leave its tests out of, so is given the files that may have some.
+// settings can leave its tests out of, so is given the files that may have some. It does
+// not find those that are linked by what is `unlinked` in a file, though it does find
+// what they are defined as.
 
 // As the server has it with no such file, except that it takes in the whole folder.
 const JS_PROJECT = {
@@ -133,6 +135,8 @@ const SERVERS = [
             ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'typescriptreact',
         },
         lends: true,
+        // CommonJS, as TypeScript 7 has it.
+        unlinked: /\brequire\s*\(|\bexports\b/,
         project: {
             names: ['tsconfig.json', 'jsconfig.json'],
             file: { name: 'jsconfig.json', language: 'jsonc', text: JSON.stringify(JS_PROJECT) },

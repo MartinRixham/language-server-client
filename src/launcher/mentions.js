@@ -21,6 +21,13 @@ export function nameAt(text, line, column) {
     return null;
 }
 
+// Each place that a name is in a text, as [{ start, end }].
+export function placesOf(text, name) {
+    return text.split(/\r?\n/).flatMap((each, line) => [...each.matchAll(NAME)]
+        .filter(([found]) => found === name)
+        .map(({ index }) => ({ start: { line, column: index }, end: { line, column: index + name.length } })));
+}
+
 // The files in a folder that have a name in them, with one of these extensions, as
 // [{ path, text }]. What .gitignore leaves out is not looked in, nor are packages.
 export async function filesMentioning(folder, name, extensions) {
@@ -47,4 +54,32 @@ export async function filesMentioning(folder, name, extensions) {
     }));
 
     return files.filter((file) => file);
+}
+
+const keyOf = ({ path, start: { line, column } }) => `${line}:${column}:${path}`;
+
+// Adds to the `usages` of what is at `asked` those of the `mentions` of its name that are
+// of the same thing, as each says where it is defined: all are { path, start, end }.
+// definitionsOf(mention) gives a promise of those.
+export async function withLinked(asked, usages, mentions, definitionsOf) {
+    const links = new Map();
+    const link = (from, to) => links.set(from, [...(links.get(from) ?? []), to]);
+
+    await Promise.all(mentions.map(async (mention) => {
+        for (const definition of await definitionsOf(mention)) {
+            link(keyOf(mention), keyOf(definition));
+            link(keyOf(definition), keyOf(mention));
+        }
+    }));
+
+    const same = new Set([asked, ...usages].map(keyOf));
+
+    // What is added while going through a set is gone through too.
+    for (const key of same) {
+        links.get(key)?.forEach((other) => same.add(other));
+    }
+
+    const known = new Set(usages.map(keyOf));
+
+    return [...usages, ...mentions.filter((mention) => same.has(keyOf(mention)) && !known.has(keyOf(mention)))];
 }

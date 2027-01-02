@@ -1,8 +1,10 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
-import { filesMentioning, nameAt } from '../src/launcher/mentions.js';
+import { filesMentioning, nameAt, placesOf, withLinked } from '../src/launcher/mentions.js';
 import { removeTree } from './remove-tree.js';
+
+const at = (path, line, column) => ({ path, start: { line, column }, end: { line, column: column + 3 } });
 
 describe('where a name is mentioned', () => {
     it('is by the name that a cursor is in, or beside', () => {
@@ -11,6 +13,11 @@ describe('where a name is mentioned', () => {
         expect(nameAt(text, 1, 7)).toBe('x');
         expect(nameAt(text, 1, 0)).toBeNull();
         expect(nameAt(text, 9, 0)).toBeNull();
+    });
+
+    it('is where it is whole', () => {
+        expect(placesOf('foo food\n foo.foo', 'foo').map(({ start }) => [start.line, start.column]))
+            .toEqual([[0, 0], [1, 1], [1, 5]]);
     });
 
     it('is in the files of a language, but not in packages, or what Git ignores', async () => {
@@ -39,5 +46,20 @@ describe('where a name is mentioned', () => {
         finally {
             removeTree(Gio.File.new_for_path(folder));
         }
+    });
+
+    it('is a usage if it leads to the same definition, even by way of another', async () => {
+        const defined = at('/a.js', 0, 0);
+        const required = at('/b.js', 0, 0);
+        const used = at('/b.js', 1, 0);
+        const other = at('/c.js', 1, 0);
+        const definitions = new Map([[required, [defined]], [used, [required]], [other, [at('/c.js', 0, 0)]]]);
+
+        const find = (asked, usages) => withLinked(asked, usages, [defined, required, used, other],
+            async (mention) => definitions.get(mention) ?? []);
+
+        expect(await find(defined, [defined])).toEqual([defined, required, used]);
+        // From where it is used, too.
+        expect(await find(used, [required, used])).toEqual([required, used, defined]);
     });
 });

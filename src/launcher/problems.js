@@ -5,10 +5,13 @@ import { containServer } from './container.js';
 import { download, findServer } from './find-server.js';
 import { LanguageClient } from './language-client.js';
 import { serverFor } from './language-servers.js';
-import { filesMentioning, nameAt } from './mentions.js';
+import { filesMentioning, nameAt, placesOf, withLinked } from './mentions.js';
 import { Offer } from './offer.js';
 import { projectIn } from './project.js';
 import { usageSnippets } from './usages.js';
+
+// How many places a name is in to ask a server of, as it answers for each.
+const MAX_MENTIONS = 300;
 
 // What language servers find wrong in the open files, and where what is in them
 // is used and defined, and its type. `find` gives what starts a server, or null if there is none,
@@ -155,7 +158,20 @@ export function problemApi(find = findServer, contain = containServer, { get = d
                 text: client.textOf(file.path) ?? file.text,
             }));
 
-        return client.lend(files, () => client.findUsages(path, place));
+        return client.lend(files, async () => {
+            const usages = await client.findUsages(path, place);
+            const unlinked = [{ path, text }, ...files].filter((file) => server.unlinked?.test(file.text));
+            if (!unlinked.length) return usages;
+
+            const [asked] = placesOf(text, name).filter(({ start, end }) =>
+                start.line === place.line && start.column <= place.column && place.column <= end.column);
+            const mentions = unlinked.flatMap((file) =>
+                placesOf(file.text, name).map((each) => ({ path: file.path, ...each }))).slice(0, MAX_MENTIONS);
+
+            return withLinked({ path, ...asked }, usages, mentions,
+                // One that is in a comment, say, has none, and some servers fail at that.
+                (mention) => client.findDefinitions(mention.path, mention.start).catch(() => []));
+        });
     }
 
     return {
