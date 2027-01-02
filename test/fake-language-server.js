@@ -7,7 +7,8 @@
 // 'every' finds what is bad in all the files it has, 'behind' takes in a change only once
 // it is asked for something else, 'range' tells of what each change is in place of, 'list' tells of the files it has
 // been given instead, 'beside' finds what is bad in the .fake beside each file that it is
-// given, as it is on disk, before what is in that, 'die' exits at the text "die", and 'gone' exits at once.
+// given, as it is on disk, before what is in that, 'build' what is bad in the build.fake of
+// the folder, as it is on disk, when it starts and when it is told that it has changed, 'die' exits at the text "die", and 'gone' exits at once.
 
 import Gio from 'gi://Gio';
 import GioUnix from 'gi://GioUnix';
@@ -49,6 +50,14 @@ const find = (uri) => texts.get(uri).split('\n').flatMap((text, line) => {
     }, { range: { start: { line, character }, end: { line, character } }, severity: 4, message: 'A hint' }];
 });
 
+// What is bad in a file on disk.
+const takeSaved = (uri) => {
+    const [, bytes] = Gio.File.new_for_uri(uri).load_contents(null);
+    texts.set(uri, new TextDecoder().decode(bytes));
+    send({ method: 'textDocument/publishDiagnostics', params: { uri, diagnostics: find(uri) } });
+    texts.delete(uri);
+};
+
 const take = (uri, version, text) => {
     texts.set(uri, text);
 
@@ -57,11 +66,7 @@ const take = (uri, version, text) => {
     }
 
     if (mode === 'beside') {
-        const settings = uri.replace(/[^/]*$/, '.fake');
-        const [, bytes] = Gio.File.new_for_uri(settings).load_contents(null);
-        texts.set(settings, new TextDecoder().decode(bytes));
-        send({ method: 'textDocument/publishDiagnostics', params: { uri: settings, diagnostics: find(settings) } });
-        texts.delete(settings);
+        takeSaved(uri.replace(/[^/]*$/, '.fake'));
     }
 
     if (!pulls) {
@@ -75,9 +80,16 @@ const take = (uri, version, text) => {
 
 const handlers = {
     'fake/text': ({ uri }) => ({ result: `bad ${uri}` }),
-    initialize: () => ({ result: { capabilities: pulls ? {
-        diagnosticProvider: {}, referencesProvider: true, definitionProvider: true, hoverProvider: {},
-    } : {} } }),
+    initialize: ({ rootUri }) => {
+        if (mode === 'build') {
+            takeSaved(`${rootUri}/build.fake`);
+        }
+
+        return { result: { capabilities: pulls ? {
+            diagnosticProvider: {}, referencesProvider: true, definitionProvider: true, hoverProvider: {},
+        } : {} } };
+    },
+    'fake/built': ({ uri }) => takeSaved(uri),
     initialized: () => {
         send({ id: 'config', method: 'workspace/configuration', params: { items: mode === 'moved' ? [{ section: 'fake' }] : [{}, {}] } });
     },

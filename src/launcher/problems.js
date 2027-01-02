@@ -112,6 +112,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
                 needsRange: server.needsRange,
                 late: server.late,
                 besides: server.besides,
+                builds: server.builds && { ...server.builds, forget: contained?.forget },
             });
 
             for (const each of [...provided, ...(file ? [file] : [])]) {
@@ -144,7 +145,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
     async function askableClientFor(path) {
         const client = await clientFor(path);
 
-        return client?.has(path) && !client.isTried(path) ? client : null;
+        return client?.has(path) && !client.isApart(path) ? client : null;
     }
 
     // The client for an open file, which has to be there.
@@ -210,7 +211,9 @@ export function problemApi(find = findServer, contain = containServer, { get = d
 
             founds.set(path, found);
 
-            const isWanted = !clients.has(found.server) || (mayOffer && unmet.has(found.server));
+            // Most files of this name are no reason to import a project.
+            const isBuild = found.server.builds?.names.includes(GLib.path_get_basename(path));
+            const isWanted = !isBuild && (!clients.has(found.server) || (mayOffer && unmet.has(found.server)));
 
             if (!isMade(path) && isWanted) {
                 unmet.delete(found.server);

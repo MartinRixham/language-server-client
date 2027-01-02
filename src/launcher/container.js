@@ -210,8 +210,8 @@ async function importWithServer(container, places, folder) {
 
 // Has a server run in a container, with the compiler and packages that it needs, if
 // the user has no compiler of their own for the project in `folder`, or that would
-// run what is in it. Gives { argv, options, folder, configuration, isReady, moved },
-// which are for LanguageClient, or { guess: true } if that is not possible, and it has to do
+// run what is in it. Gives { argv, options, folder, configuration, isReady, moved,
+// forget }, which are for LanguageClient, or { guess: true } if that is not possible, and it has to do
 // without what the project says. Null if there is no need.
 //
 // It is all downloaded the first time, and `tell` is called with what the user is
@@ -286,6 +286,7 @@ export async function containServer(server, folder, tell, get, agrees) {
     const places = { id, server: program, root, projects, inside, packages, built, library, lock, project };
     let isComplete = true;
     let isImported = false;
+    const record = join(own, 'imported');
 
     if (container.fetch) {
         // This has the network, so it runs nothing of the project's. It can write
@@ -299,7 +300,6 @@ export async function containServer(server, folder, tell, get, agrees) {
 
     if (imports && (projects.length || imports.alone)) {
         const state = async () => `${await stateOf(container, places)} ${inside}`;
-        const record = join(own, 'imported');
 
         if (!exists(record) || new TextDecoder().decode(GLib.file_get_contents(record)[1]) !== await state()) {
             tell('Importing the project, to understand the code…');
@@ -326,6 +326,8 @@ export async function containServer(server, folder, tell, get, agrees) {
         argv: onHost(containerCommand(container, places)),
         options: await container.options({ ...places, importing: false }),
         folder: container.folder?.(places) ?? inside,
+        // Has it imported again the next time, even if its files are then as they were.
+        forget: () => GLib.unlink(record),
         configuration: container.configuration?.(places),
         isReady: container.saysReady?.(places) === false ? undefined : container.isReady,
         // What it writes is elsewhere, and can have what the user is to see.

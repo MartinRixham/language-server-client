@@ -98,7 +98,11 @@ files if there is no `Cargo.toml`, from each `main.rs` or `lib.rs`.
 | C, C++                 | clangd, or on Arm your own, if it is in your `PATH`         |
 | Go                     | your own `gopls`, if it is in your `PATH`                   |
 
-Go's finds mistakes in `go.mod` and `go.work` too, and `clangd` in `.clangd`.
+Go's finds mistakes in `go.mod` and `go.work` too, and `clangd` in `.clangd`. Java's finds
+those in a `pom.xml` in its container, when the project is opened and whenever you save it, once
+a Java file is open. It then has no network, so it says nothing of packages that it does not have
+until the project is imported again, when you next open the folder. Nor does it say anything of
+one that could not be read at all when it was first imported.
 
 The Flatpak runs them on the host, outside its sandbox, where your compilers and
 packages are. For that it has permission to run any command there. `rust-analyzer`

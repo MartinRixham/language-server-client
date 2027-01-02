@@ -95,7 +95,8 @@ export class LanguageClient {
 
     #onProblems;
 
-    // By path: { version, text, pushed, pulled }. The last two are the problems
+    // By path: { version, text, saved, pushed, pulled }. What was `saved` is { version, text },
+    // as far as is known. The last two are the problems
     // that the server gave without being asked, and when it was.
     #documents = new Map();
 
@@ -147,6 +148,13 @@ export class LanguageClient {
     // What has it look at its own settings, which it is not told are open.
     #trials;
 
+    // The files that it reads from disk with the whole project, as in language-servers.js, and
+    // what to call once one has changed, if it knows of the project: { names, changed, known, forget }.
+    #builds;
+
+    // The problems in those, by path. It can give them before they are open, and not again.
+    #built = new Map();
+
     // Resolves when the server has gone.
     gone;
 
@@ -165,8 +173,9 @@ export class LanguageClient {
     // given to onNotification(method, params).
     constructor(argv, folder, options, onProblems, {
         sources = null, onNotification = () => { }, configuration, moved, isReady, needsRange = false, late = false,
-        besides = {},
+        besides = {}, builds = null,
     } = {}) {
+        this.#builds = builds;
         this.#trials = new Trials(besides, (...file) => this.provide(...file), (path) => this.#close(path));
         this.#needsRange = needsRange;
         this.#late = late;
@@ -250,10 +259,19 @@ export class LanguageClient {
             this.#close(path);
         }
 
-        this.#documents.set(path, { version, text, pushed: [], pulled: [] });
+        const document = { version, text, saved: { version, text }, pushed: this.#built.get(path) ?? [], pulled: [] };
+        this.#documents.set(path, document);
         if (this.keeps(path)) return;
 
-        if (this.isTried(path)) {
+        if (this.#isBuild(path)) {
+            if (this.#built.has(path)) {
+                this.#report(path, document, version);
+            }
+
+            return;
+        }
+
+        if (this.#isTried(path)) {
             this.#trials.start(path, version, text);
             return;
         }
@@ -317,9 +335,18 @@ export class LanguageClient {
         return this.#kept.has(path);
     }
 
-    // Whether a file is settings that the server only says what is wrong in, as Trials has it.
-    isTried(path) {
+    // Whether a file is one that the server only says what is wrong in, and is not told is open.
+    isApart(path) {
+        return this.#isTried(path) || this.#isBuild(path);
+    }
+
+    // Whether it is settings that Trials has it look at.
+    #isTried(path) {
         return this.#trials.isFor(path);
+    }
+
+    #isBuild(path) {
+        return !!this.#builds?.names.includes(GLib.path_get_basename(path));
     }
 
     // What the server answers to a request that is not one of the protocol's own.
@@ -452,9 +479,9 @@ export class LanguageClient {
         const document = this.#documents.get(path);
         const range = this.#needsRange ? rangeOf(document.text) : undefined;
         Object.assign(document, { version, text });
-        if (this.keeps(path)) return;
+        if (this.keeps(path) || this.#isBuild(path)) return;
 
-        if (this.isTried(path)) {
+        if (this.#isTried(path)) {
             this.#trials.start(path, version, text);
             return;
         }
@@ -478,16 +505,32 @@ export class LanguageClient {
     }
 
     save(path) {
-        if (this.keeps(path) || this.isTried(path)) return;
+        if (this.#isBuild(path)) {
+            this.#saveBuild(path);
+            return;
+        }
+
+        if (this.keeps(path) || this.isApart(path)) return;
 
         this.#notify('textDocument/didSave', { textDocument: { uri: this.#uriOf(path) } });
         this.pull(path);
     }
 
+    #saveBuild(path) {
+        const document = this.#documents.get(path);
+        const { version, text, saved } = document;
+        document.saved = { version, text };
+
+        if (text !== saved.text && this.#builds.forget) {
+            this.#builds.forget();
+            this.#notify(...this.#builds.changed(this.#uriOf(path)));
+        }
+    }
+
     // Asks for a file's problems, if the server does not give them unasked. They
     // can change with other files.
     async pull(path) {
-        if (this.keeps(path) || this.isTried(path)) return;
+        if (this.keeps(path) || this.isApart(path)) return;
 
         const document = this.#documents.get(path);
         const { version } = document;
@@ -651,7 +694,19 @@ export class LanguageClient {
 
         // What it says of the settings themselves is of when it last read them, and there may
         // be another trial since this one.
-        if (this.isTried(path) && tried?.version !== document?.version) return;
+        if (this.#isTried(path) && tried?.version !== document?.version) return;
+
+        if (this.#isBuild(path)) {
+            const problems = this.#builds.known(diagnostics);
+            this.#built.set(path, problems);
+
+            if (document) {
+                document.pushed = problems;
+                this.#report(path, document, document.saved.version);
+            }
+
+            return;
+        }
 
         // They can be of files that are not open, too.
         if (document) {

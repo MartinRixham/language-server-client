@@ -39,6 +39,21 @@ export async function sourcePathsIn(folder) {
         .map((path) => path.slice(folder.length + 1)).toSorted();
 }
 
+// What the server says of a Maven project's own file. It reads that from disk, and only
+// when it starts or is told that it has changed.
+export const javaBuilds = {
+    names: ['pom.xml'],
+    changed: (uri) => ['java/projectConfigurationUpdate', { uri }],
+    // It has no network by then, so cannot tell whether there is such a thing as what it was not
+    // given before. What is run without that fails too.
+    known: (diagnostics) => {
+        const isOffline = ({ message }) => message.startsWith('Offline / ');
+        if (!diagnostics.some(isOffline)) return diagnostics;
+
+        return diagnostics.filter((each) => !isOffline(each) && !each.message.startsWith('Failed to execute mojo '));
+    },
+};
+
 const settings = (imports) => ({
     // What is defined in a library can be read, though it is not in a file.
     extendedClientCapabilities: { classFileContentsSupport: true },

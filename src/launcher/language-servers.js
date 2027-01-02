@@ -1,7 +1,7 @@
 import { clangProject } from './c.js';
 import { goSettings } from './go.js';
 import {
-    JAVA_BUILDS, javaCommand, javaContainer, javaFilesOptions, javaOptions, javaOptionsFor, javaSources, MIN_JAVA,
+    JAVA_BUILDS, javaBuilds, javaCommand, javaContainer, javaFilesOptions, javaOptions, javaOptionsFor, javaSources, MIN_JAVA,
 } from './java.js';
 import { kotlinContainer, kotlinSources } from './kotlin.js';
 import { luaSettings } from './lua.js';
@@ -65,7 +65,9 @@ const C_LIBRARIES = [
 // languages of those that are known by the whole of their name, such as what a project is built by.
 // A server fails to find definitions from those in the languages that are `undefining`, though it
 // says that it can. Those that it reads only from disk have in `besides` what it can be given
-// to have it read them: see trials.js.
+// to have it read them: see trials.js. `builds` are files that it reads from disk too, but
+// with the whole project: their `names`, what to tell it once one has `changed`, and which problems
+// are `known` to be so, of those that it has in one. It is not started for those alone.
 // `configuration` gives what to tell a server that asks for its settings in a folder, and
 // `provides` the files that it is to see in place of those there.
 
@@ -193,6 +195,8 @@ const SERVERS = [
         command: ['jdtls'],
         downloaded: 'jdtls',
         languages: { java: 'java' },
+        files: { 'pom.xml': 'xml' },
+        builds: javaBuilds,
         options: javaOptions,
         project: { names: JAVA_BUILDS, patterns: ['*.java'], options: javaFilesOptions },
         optionsFor: javaOptionsFor,

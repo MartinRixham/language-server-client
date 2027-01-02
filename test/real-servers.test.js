@@ -398,3 +398,94 @@ describe('in the settings of clangd', () => {
         }, DOWNLOAD_TIME);
     }
 });
+
+// What a Maven project is built by, which needs `more` in it.
+const pomWith = (more) => `<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.example</groupId>
+  <artifactId>a</artifactId>
+  <version>1</version>
+  <properties><maven.compiler.release>17</maven.compiler.release></properties>
+  <dependencies>
+${more}
+  </dependencies>
+</project>
+`;
+
+const dependency = (version) => `    <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId>${version}</dependency>`;
+
+describe('in the pom.xml of a Maven project', () => {
+    let folder;
+    let api;
+    let path;
+
+    // Opens a project that has that pom.xml, and its Java.
+    const open = async (pom) => {
+        const java = `${folder}/src/main/java/a/A.java`;
+        const code = 'package a;\n\npublic class A { }\n';
+        GLib.mkdir_with_parents(GLib.path_get_dirname(java), 0o700);
+        GLib.file_set_contents(java, code);
+        GLib.file_set_contents(path, pom);
+        await openAsUser(api, folder, java, 1, code);
+        await api.openDocument(folder, path, 1, pom);
+    };
+
+    const save = async (version, pom) => {
+        GLib.file_set_contents(path, pom);
+        await api.changeDocument(path, version, pom);
+        await api.saveDocument(path);
+    };
+
+    // The lines of what is wrong in a version, once that is as `isRight` has it.
+    const linesIn = async (version, isRight) => {
+        for (;;) {
+            const news = (await api.nextProblems()).find((each) => each.path === path && each.version === version);
+            const lines = news?.problems.map(({ start }) => start.line);
+            if (lines && isRight(lines)) return lines;
+        }
+    };
+
+    const isImported = () => GLib.file_test(`${cacheOf(folder, 'Java').own}/imported`, GLib.FileTest.EXISTS);
+
+    beforeEach(() => {
+        folder = GLib.Dir.make_tmp('lsc-XXXXXX');
+        path = `${folder}/pom.xml`;
+        api = problemApi();
+    });
+
+    afterEach(async () => {
+        api.stopServers();
+        await outputOf(['podman', 'rm', '--force', '--ignore', '--time=1', `lsc-${cacheOf(folder, 'Java').id}`]);
+        removeTree(Gio.File.new_for_path(folder));
+        removeTree(Gio.File.new_for_path(cacheOf(folder, 'Java').own));
+    });
+
+    it('mistakes are found whenever it is saved', async () => {
+        const good = pomWith('');
+        await open(good);
+        expect(isImported()).toBe(true);
+
+        await save(2, good.replace('</dependencies>', '</dependencys>'));
+        expect(await linesIn(2, (lines) => lines.length)).toEqual([8]);
+        // It would otherwise be left as it is now, if this is undone.
+        expect(isImported()).toBe(false);
+
+        await save(3, good);
+        expect(await linesIn(3, (lines) => !lines.length)).toEqual([]);
+        await save(4, pomWith(dependency('')));
+        expect(await linesIn(4, (lines) => lines.length)).toEqual([7]);
+
+        // There is such a thing, but it has no network to find that out.
+        await save(5, pomWith(dependency('<version>2.0.16</version>')));
+        expect(await linesIn(5, (lines) => !lines.length)).toEqual([]);
+
+        expect(await api.findsUsages(path)).toBe(false);
+        expect(await api.findsDefinitions(path)).toBe(false);
+        expect(await api.findsTypes(path)).toBe(false);
+    }, DOWNLOAD_TIME);
+
+    it('mistakes are found that were there when the project was imported', async () => {
+        await open(pomWith(dependency('<version>0.0.0-none</version>')));
+        expect(await linesIn(1, (lines) => lines.length)).toContain(7);
+    }, DOWNLOAD_TIME);
+});

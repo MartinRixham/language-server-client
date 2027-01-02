@@ -2,6 +2,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
 import { SOURCES, TRIALS } from '../src/launcher/cache.js';
+import { javaBuilds } from '../src/launcher/java.js';
 import { kotlinSources } from '../src/launcher/kotlin.js';
 import { LanguageClient } from '../src/launcher/language-client.js';
 import { serverFor } from '../src/launcher/language-servers.js';
@@ -31,6 +32,8 @@ it('knows the server and language of a file by its name', () => {
     expect(serverFor('go.sum')).toBe(null);
     expect(serverFor('.clangd').server).toBe(serverFor('a.c').server);
     expect(serverFor('a.clangd')).toBe(null);
+    expect(serverFor('pom.xml').server).toBe(serverFor('a.java').server);
+    expect(serverFor('a.xml')).toBe(null);
     expect(serverFor('a.txt')).toBe(null);
     // Or by what it says runs it, if it has no extension.
     expect(serverFor('install', '#!/usr/bin/env bash\n').language).toBe('shellscript');
@@ -215,6 +218,116 @@ it('a server has the files it is lent only while they are of use, unless they ar
     finally {
         client.stop();
     }
+});
+
+describe('what a project is built by, if a server reads it from disk', () => {
+    let folder;
+    let path;
+    let client;
+    let news;
+    let tell;
+    let forgotten;
+
+    const write = (text) => GLib.file_set_contents(path, text);
+
+    const start = (forget) => {
+        client = new LanguageClient([GLib.find_program_in_path('gjs'), '-m', SERVER, 'build'], folder, {},
+            (of, version, problems) => {
+                news.push([GLib.path_get_basename(of), version, problems.map(({ start: { line } }) => line)]);
+                tell?.();
+            }, { builds: {
+                names: ['build.fake'],
+                changed: (uri) => ['fake/built', { uri }],
+                known: (diagnostics) => diagnostics.filter(({ range }) => range.start.line !== 2),
+                forget,
+            } });
+    };
+
+    // The next that it says.
+    const next = async () => {
+        while (!news.length) {
+            await new Promise((resolve) => { tell = resolve; });
+        }
+
+        return news.shift();
+    };
+
+    beforeEach(() => {
+        folder = GLib.Dir.make_tmp('lsc-XXXXXX');
+        path = `${folder}/build.fake`;
+        news = [];
+        tell = null;
+        forgotten = 0;
+        write('bad');
+    });
+
+    afterEach(() => {
+        client.stop();
+        removeTree(Gio.File.new_for_path(folder));
+    });
+
+    it('has what was found before it was open, and then whenever it is saved', async () => {
+        start(() => { forgotten++; });
+        // It has said so by when it answers.
+        await client.request('fake/names');
+        expect(news).toEqual([]);
+        client.open(path, 'xml', 1, 'bad');
+        expect(await next()).toEqual(['build.fake', 1, [0]]);
+
+        // What is not saved cannot be known of.
+        client.change(path, 2, 'good');
+        expect((await client.request('fake/names')).result).toBe('');
+        expect(news).toEqual([]);
+
+        write('good');
+        client.save(path);
+        expect(await next()).toEqual(['build.fake', 2, []]);
+        expect(forgotten).toBe(1);
+
+        // Only some are known to be so.
+        write('good\nbad\nbad');
+        client.change(path, 3, 'good\nbad\nbad');
+        client.save(path);
+        expect(await next()).toEqual(['build.fake', 3, [1]]);
+    });
+
+    it('is not read again if it was saved as it was, or the project is not known', async () => {
+        start(() => { forgotten++; });
+        client.open(path, 'xml', 1, 'bad');
+        await next();
+        client.save(path);
+        await client.request('fake/names');
+        expect(news).toEqual([]);
+        expect(forgotten).toBe(0);
+        client.stop();
+
+        start(undefined);
+        client.open(path, 'xml', 1, 'bad');
+        await next();
+        client.change(path, 2, 'good');
+        client.save(path);
+        await client.request('fake/names');
+        expect(news).toEqual([]);
+    });
+});
+
+it('a server is not started for what a project is built by alone', async () => {
+    const started = [];
+    const api = problemApi((server) => {
+        started.push(server.command[0]);
+        return null;
+    }, () => null);
+    await api.openDocument('/project', '/project/pom.xml', 1, '', true);
+    expect(await api.findsUsages('/project/pom.xml')).toBe(false);
+    expect(await api.serverOffer('/project/pom.xml')).toBe(null);
+    expect(started).toEqual([]);
+});
+
+it('does not take what Maven cannot get without the network to be wrong', () => {
+    const messages = (...all) => javaBuilds.known(all.map((message) => ({ message }))).map(({ message }) => message);
+    const mojo = 'Failed to execute mojo a:b:1';
+    expect(messages('Offline / Missing artifact a:b:jar:1', mojo, 'Project build error: c')).toEqual(['Project build error: c']);
+    expect(messages('Missing artifact a:b:jar:1', mojo)).toEqual(['Missing artifact a:b:jar:1', mojo]);
 });
 
 describe('settings that a server only reads from disk', () => {
