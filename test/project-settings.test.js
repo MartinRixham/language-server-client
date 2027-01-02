@@ -51,8 +51,11 @@ describe('what a server is told of a folder', () => {
         write('libs/core/pyproject.toml');
         write('libs/core/src/b.py');
         write('other/lib/c.py');
+        write('rust/pyproject.toml');
+        write('rust/python/d.py');
         expect(await pythonSettings(folder)).toEqual({ python: { analysis: {
-            extraPaths: [`${folder}/lib`, `${folder}/libs/core`, `${folder}/libs/core/src`],
+            extraPaths: [`${folder}/lib`, `${folder}/libs/core`, `${folder}/libs/core/src`,
+                `${folder}/rust`, `${folder}/rust/python`],
         } } });
     });
 

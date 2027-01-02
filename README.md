@@ -121,7 +121,7 @@ Some of what a project does not tell its server, the app works out:
 
 - TypeScript 7 has no `baseUrl`, so settings that have it are read as if they had `paths`.
 - Python's modules are also looked for in each directory that has a `pyproject.toml`,
-  `setup.py`, `setup.cfg` or `manage.py`, and in `src` and `lib` there.
+  `setup.py`, `setup.cfg` or `manage.py`, and in `src`, `lib` and `python` there.
 - Rust's features are those that `package.metadata.docs.rs` in `Cargo.toml` names, if it does.
 - Go's tests are also found if they need a build tag, unless other files need its absence.
 - Lua's tests can use Busted, if there are any called `*_spec.lua`.

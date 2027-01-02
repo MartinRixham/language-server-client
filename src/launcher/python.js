@@ -5,8 +5,9 @@ import { filesIn } from './project.js';
 // What says that a directory has a Python project in it. Django's has only the last.
 const PROJECT = ['pyproject.toml', 'setup.py', 'setup.cfg', 'manage.py'];
 
-// Where the code of a project can be in it, besides its top.
-const SOURCES = ['src', 'lib'];
+// Where the code of a project can be in it, besides its top. Those that are partly in Rust
+// mostly have `python`.
+const SOURCES = ['src', 'lib', 'python'];
 
 // What to tell Pyright of where the modules are of each project in a folder. It looks only
 // at the top of the folder by itself, and in `src` there.

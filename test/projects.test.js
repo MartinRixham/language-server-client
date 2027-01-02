@@ -102,6 +102,11 @@ const PROJECTS = {
             'libs/loud/tests/unit_tests/test_shout.py': 2,
         },
     },
+    'python-rust': {
+        like: 'pydantic/pydantic-core',
+        source: 'python/greeter/greeting.py',
+        usages: { 'python/greeter/__init__.py': 2, 'python/greeter/greeting.py': 1, 'tests/test_greeting.py': 2 },
+    },
     'python-stubs': {
         like: 'python-attrs/attrs',
         definitions: { 'greeter.py': 1, 'greeter.pyi': 1 },
