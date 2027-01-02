@@ -6,7 +6,8 @@
 // settings say that it can, 'late' finds nothing until it has said that it is ready,
 // 'every' finds what is bad in all the files it has, 'behind' takes in a change only once
 // it is asked for something else, 'range' tells of what each change is in place of, 'list' tells of the files it has
-// been given instead, 'die' exits at the text "die", and 'gone' exits at once.
+// been given instead, 'beside' finds what is bad in the .fake beside each file that it is
+// given, as it is on disk, before what is in that, 'die' exits at the text "die", and 'gone' exits at once.
 
 import Gio from 'gi://Gio';
 import GioUnix from 'gi://GioUnix';
@@ -53,6 +54,14 @@ const take = (uri, version, text) => {
 
     if (mode === 'die' && text === 'die') {
         System.exit(1);
+    }
+
+    if (mode === 'beside') {
+        const settings = uri.replace(/[^/]*$/, '.fake');
+        const [, bytes] = Gio.File.new_for_uri(settings).load_contents(null);
+        texts.set(settings, new TextDecoder().decode(bytes));
+        send({ method: 'textDocument/publishDiagnostics', params: { uri: settings, diagnostics: find(settings) } });
+        texts.delete(settings);
     }
 
     if (!pulls) {

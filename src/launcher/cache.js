@@ -14,6 +14,9 @@ export const CONTAINERS = join(CACHE, 'containers');
 // The text of what is defined where there is no file, such as in a library.
 export const SOURCES = join(CACHE, 'sources');
 
+// Settings for a server to find what is wrong in, each for a moment.
+export const TRIALS = join(CACHE, 'trials');
+
 const hash = (text) => GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, text, -1);
 
 // What is kept of a project for a server, by its name, for no other to use:

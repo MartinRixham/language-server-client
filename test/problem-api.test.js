@@ -1,7 +1,7 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
-import { SOURCES } from '../src/launcher/cache.js';
+import { SOURCES, TRIALS } from '../src/launcher/cache.js';
 import { kotlinSources } from '../src/launcher/kotlin.js';
 import { LanguageClient } from '../src/launcher/language-client.js';
 import { serverFor } from '../src/launcher/language-servers.js';
@@ -29,6 +29,8 @@ it('knows the server and language of a file by its name', () => {
     expect(serverFor('go.mod').server).toBe(serverFor('a.go').server);
     expect(serverFor('a.mod')).toBe(null);
     expect(serverFor('go.sum')).toBe(null);
+    expect(serverFor('.clangd').server).toBe(serverFor('a.c').server);
+    expect(serverFor('a.clangd')).toBe(null);
     expect(serverFor('a.txt')).toBe(null);
     // Or by what it says runs it, if it has no extension.
     expect(serverFor('install', '#!/usr/bin/env bash\n').language).toBe('shellscript');
@@ -213,6 +215,69 @@ it('a server has the files it is lent only while they are of use, unless they ar
     finally {
         client.stop();
     }
+});
+
+describe('settings that a server only reads from disk', () => {
+    const path = '/project/.fake';
+    let client;
+    let news;
+    let tell;
+
+    const trials = () => {
+        const directory = Gio.File.new_for_path(TRIALS);
+        if (!directory.query_exists(null)) return [];
+
+        return [...directory.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null)]
+            .map((info) => info.get_name());
+    };
+
+    // The lines of what is wrong in a version, which there has to be word of.
+    const linesIn = async (version) => {
+        for (;;) {
+            const found = news.find((each) => each.version === version);
+            if (found) return found.problems.map(({ start }) => start.line);
+
+            await new Promise((resolve) => { tell = resolve; });
+        }
+    };
+
+    beforeEach(() => {
+        news = [];
+        tell = null;
+        client = new LanguageClient([GLib.find_program_in_path('gjs'), '-m', SERVER, 'beside'], '/project', {},
+            (of, version, problems) => {
+                news.push({ path: of, version, problems });
+                tell?.();
+            }, { besides: { '.fake': { name: 'empty.c', language: 'c' } } });
+    });
+
+    afterEach(() => client.stop());
+
+    it('have what is wrong in them found as they change, though they are not saved', async () => {
+        const before = trials();
+        client.open(path, 'yaml', 1, 'bad');
+        expect(await linesIn(1)).toEqual([0]);
+        client.change(path, 2, 'good');
+        expect(await linesIn(2)).toEqual([]);
+        client.change(path, 3, 'good\nbad');
+        expect(await linesIn(3)).toEqual([1]);
+        client.save(path);
+
+        // It is not told of them, and nothing is left of what it was given. That is taken back
+        // once it has said all that it has to, as it has by when it first answers.
+        await client.request('fake/names');
+        expect((await client.request('fake/names')).result).toBe('');
+        expect(news.every((each) => each.path === path)).toBe(true);
+        expect(trials()).toEqual(before);
+    });
+
+    it('leave nothing if the server stops first', () => {
+        const before = trials();
+        client.open(path, 'yaml', 1, 'bad');
+        expect(trials().length).toBe(before.length + 1);
+        client.stop();
+        expect(trials()).toEqual(before);
+    });
 });
 
 it('a server is told its settings, and can have some of the project elsewhere', async () => {

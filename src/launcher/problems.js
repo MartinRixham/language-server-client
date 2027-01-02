@@ -111,6 +111,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
                 isReady: contained?.isReady,
                 needsRange: server.needsRange,
                 late: server.late,
+                besides: server.besides,
             });
 
             for (const each of [...provided, ...(file ? [file] : [])]) {
@@ -137,6 +138,13 @@ export function problemApi(find = findServer, contain = containServer, { get = d
             : await clients.get(foundFor(path)?.server);
 
         return client?.running ? client : null;
+    }
+
+    // The same, if the file is open, and it can be asked what is at a place in that.
+    async function askableClientFor(path) {
+        const client = await clientFor(path);
+
+        return client?.has(path) && !client.isTried(path) ? client : null;
     }
 
     // The client for an open file, which has to be there.
@@ -238,9 +246,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
         // Whether usages can be found of what is in an open file. Waits for its
         // server to start.
         async findsUsages(path) {
-            const client = await clientFor(path);
-
-            return !!client?.has(path) && client.findsUsages();
+            return !!await (await askableClientFor(path))?.findsUsages();
         },
 
         // Where what is at a line and column, from 0, of an open file is used, as
@@ -257,9 +263,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
             const { server, language } = foundFor(path) ?? {};
             if (server?.undefining?.includes(language)) return false;
 
-            const client = await clientFor(path);
-
-            return !!client?.has(path) && client.findsDefinitions();
+            return !!await (await askableClientFor(path))?.findsDefinitions();
         },
 
         async findDefinitions(folder, path, line, column) {
@@ -277,9 +281,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
 
         // The same, for its type, which is code, or null if it has none.
         async findsTypes(path) {
-            const client = await clientFor(path);
-
-            return !!client?.has(path) && client.findsTypes();
+            return !!await (await askableClientFor(path))?.findsTypes();
         },
 
         async findType(path, line, column) {

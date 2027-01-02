@@ -1,7 +1,7 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
-import { cacheOf, DOWNLOADS } from './cache.js';
+import { cacheOf, DOWNLOADS, TRIALS } from './cache.js';
 import { Downloader } from './download.js';
 import { enclosing, isolate, keptIn } from './isolate.js';
 import { encodeMessage } from './message-reader.js';
@@ -135,11 +135,17 @@ export async function answers(argv) {
 // What has a server run isolated, or null if it is not to be, or the system cannot do
 // that. Some do not let a program make a sandbox, or have no Bubblewrap. `reads` is
 // where the server is, if it may be hidden.
-async function isolated({ isolated: options }, argv, folder, reads = []) {
+async function isolated({ isolated: options, besides }, argv, folder, reads = []) {
     if (!options || !folder) return null;
 
     const { writes = [], keeps } = options;
-    const seen = [...reads, enclosing(folder)];
+
+    if (besides) {
+        // It cannot be seen later if it is not there yet.
+        GLib.mkdir_with_parents(TRIALS, 0o700);
+    }
+
+    const seen = [...reads, ...(besides ? [TRIALS] : []), enclosing(folder)];
     const all = { ...options, writes: [...writes, ...(keeps ? keptIn(folder, keeps) : [])] };
     const works = await outputOf(onHost(isolate(['true'], seen, all))) !== null;
 

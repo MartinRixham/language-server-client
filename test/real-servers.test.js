@@ -286,11 +286,7 @@ describe('in what a Go project is built by', () => {
         }
     };
 
-    beforeEach(async () => {
-        if (!await canBeHad('go.mod')) {
-            pending('the app cannot download its server, and it is not installed');
-        }
-
+    beforeEach(() => {
         folder = GLib.Dir.make_tmp('lsc-XXXXXX');
         api = problemApi();
         write('b/go.mod', 'module example.com/b\n\ngo 1.21\n');
@@ -298,18 +294,17 @@ describe('in what a Go project is built by', () => {
     });
 
     afterEach(() => {
-        api?.stopServers();
-
-        if (folder) {
-            removeTree(Gio.File.new_for_path(folder));
-        }
-
-        folder = null;
-        api = null;
+        api.stopServers();
+        removeTree(Gio.File.new_for_path(folder));
     });
 
     for (const [what, { name, line, wrong, right }] of Object.entries(BUILD_FILES)) {
         it(`a mistake is found in ${what}`, async () => {
+            if (!await canBeHad('go.mod')) {
+                pending('the app cannot download its server, and it is not installed');
+                return;
+            }
+
             const path = `${folder}/${name}`;
             write(name, wrong);
             await openAsUser(api, folder, path, 1, wrong);
@@ -325,6 +320,11 @@ describe('in what a Go project is built by', () => {
     }
 
     it('usages are found of a module, but not definitions', async () => {
+        if (!await canBeHad('go.mod')) {
+            pending('the app cannot download its server, and it is not installed');
+            return;
+        }
+
         const text = 'module example.com/a\n\ngo 1.21\n\nrequire example.com/b v0.0.0\n\nreplace example.com/b => ../b\n';
         const path = `${folder}/a/go.mod`;
         write('a/go.mod', text);
@@ -343,4 +343,58 @@ describe('in what a Go project is built by', () => {
 
         expect(found).toContain('a/a.go');
     }, DOWNLOAD_TIME);
+});
+
+describe('in the settings of clangd', () => {
+    let folder;
+    let api;
+
+    beforeEach(() => {
+        folder = GLib.Dir.make_tmp('lsc-XXXXXX');
+        api = problemApi();
+    });
+
+    afterEach(() => {
+        api.stopServers();
+        removeTree(Gio.File.new_for_path(folder));
+    });
+
+    for (const isFirst of [true, false]) {
+        it(`mistakes are found as they are typed, ${isFirst ? 'with no other file open' : 'after a file that they are for'}`, async () => {
+            if (!await canBeHad('.clangd')) {
+                pending('the app cannot download its server, and it is not installed');
+                return;
+            }
+
+            const path = `${folder}/.clangd`;
+            const code = 'int thing(void) { return 1; }\n';
+            const wrong = 'CompileFlags:\n  Ad: [-Wall]\n';
+            GLib.file_set_contents(path, wrong);
+            GLib.file_set_contents(`${folder}/a.c`, code);
+
+            const problemsOf = async (version) => {
+                for (;;) {
+                    const news = (await api.nextProblems()).find((each) => each.path === path && each.version === version);
+                    if (news) return news.problems.map(({ start, severity }) => [start.line, start.column, severity]);
+                }
+            };
+
+            if (!isFirst) {
+                await openAsUser(api, folder, `${folder}/a.c`, 1, code);
+                expect(await api.findsUsages(`${folder}/a.c`)).toBe(true);
+            }
+
+            await openAsUser(api, folder, path, 1, wrong);
+            expect(await problemsOf(1)).toEqual([[1, 2, 'warning']]);
+            await api.changeDocument(path, 2, 'CompileFlags:\n  Add: [-Wall]\n');
+            expect(await problemsOf(2)).toEqual([]);
+            await api.changeDocument(path, 3, 'CompileFlags:\n  Add: [-Wall\n');
+            expect(await problemsOf(3)).toEqual([[1, 13, 'error']]);
+
+            // It has nothing to say of what is at a place in them.
+            expect(await api.findsUsages(path)).toBe(false);
+            expect(await api.findsDefinitions(path)).toBe(false);
+            expect(await api.findsTypes(path)).toBe(false);
+        }, DOWNLOAD_TIME);
+    }
 });

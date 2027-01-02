@@ -64,7 +64,8 @@ const C_LIBRARIES = [
 // A file with no extension is for the one whose `firstLine` it has, if any is. `files` has the
 // languages of those that are known by the whole of their name, such as what a project is built by.
 // A server fails to find definitions from those in the languages that are `undefining`, though it
-// says that it can.
+// says that it can. Those that it reads only from disk have in `besides` what it can be given
+// to have it read them: see trials.js.
 // `configuration` gives what to tell a server that asks for its settings in a folder, and
 // `provides` the files that it is to see in place of those there.
 
@@ -130,6 +131,9 @@ const SERVERS = [
             // What a header includes, such as the bodies of its templates.
             ipp: 'cpp', inl: 'cpp', tpp: 'cpp',
         },
+        files: { '.clangd': 'yaml' },
+        // It would take it for C if it were open.
+        besides: { '.clangd': { name: 'empty.c', language: 'c' } },
         project: {
             names: ['compile_commands.json', 'build/compile_commands.json', 'compile_flags.txt', '.clangd'],
             patterns: ['*.c', '*.cc', '*.cpp', '*.cxx', '*.h', '*.hh', '*.hpp', '*.hxx',

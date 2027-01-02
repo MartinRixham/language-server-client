@@ -3,6 +3,7 @@ import Gio from 'gi://Gio';
 
 import { typeIn } from './hover.js';
 import { encodeMessage, MessageReader } from './message-reader.js';
+import { Trials } from './trials.js';
 
 Gio._promisify(Gio.InputStream.prototype, 'read_bytes_async');
 Gio._promisify(Gio.OutputStream.prototype, 'write_all_async');
@@ -143,6 +144,9 @@ export class LanguageClient {
 
     #setReady;
 
+    // What has it look at its own settings, which it is not told are open.
+    #trials;
+
     // Resolves when the server has gone.
     gone;
 
@@ -161,7 +165,9 @@ export class LanguageClient {
     // given to onNotification(method, params).
     constructor(argv, folder, options, onProblems, {
         sources = null, onNotification = () => { }, configuration, moved, isReady, needsRange = false, late = false,
+        besides = {},
     } = {}) {
+        this.#trials = new Trials(besides, (...file) => this.provide(...file), (path) => this.#close(path));
         this.#needsRange = needsRange;
         this.#late = late;
         this.#isReady = isReady;
@@ -247,6 +253,11 @@ export class LanguageClient {
         this.#documents.set(path, { version, text, pushed: [], pulled: [] });
         if (this.keeps(path)) return;
 
+        if (this.isTried(path)) {
+            this.#trials.start(path, version, text);
+            return;
+        }
+
         this.#notify('textDocument/didOpen', {
             textDocument: { uri: this.#uriOf(path), languageId: language, version, text },
         });
@@ -304,6 +315,11 @@ export class LanguageClient {
     // name for, and need not be told of.
     keeps(path) {
         return this.#kept.has(path);
+    }
+
+    // Whether a file is settings that the server only says what is wrong in, as Trials has it.
+    isTried(path) {
+        return this.#trials.isFor(path);
     }
 
     // What the server answers to a request that is not one of the protocol's own.
@@ -438,6 +454,11 @@ export class LanguageClient {
         Object.assign(document, { version, text });
         if (this.keeps(path)) return;
 
+        if (this.isTried(path)) {
+            this.#trials.start(path, version, text);
+            return;
+        }
+
         this.#notify('textDocument/didChange', {
             textDocument: { uri: this.#uriOf(path), version },
             contentChanges: [{ range, text }],
@@ -457,7 +478,7 @@ export class LanguageClient {
     }
 
     save(path) {
-        if (this.keeps(path)) return;
+        if (this.keeps(path) || this.isTried(path)) return;
 
         this.#notify('textDocument/didSave', { textDocument: { uri: this.#uriOf(path) } });
         this.pull(path);
@@ -466,7 +487,7 @@ export class LanguageClient {
     // Asks for a file's problems, if the server does not give them unasked. They
     // can change with other files.
     async pull(path) {
-        if (this.keeps(path)) return;
+        if (this.keeps(path) || this.isTried(path)) return;
 
         const document = this.#documents.get(path);
         const { version } = document;
@@ -503,6 +524,7 @@ export class LanguageClient {
 
         this.running = false;
         this.#waiting = null;
+        this.#trials.clear();
         const process = this.#process;
         let exited = false;
         process.wait_async(null, () => { exited = true; });
@@ -590,6 +612,7 @@ export class LanguageClient {
         }
 
         this.#requests.clear();
+        this.#trials.clear();
         this.#hasGone();
         this.#setReady?.();
 
@@ -621,8 +644,14 @@ export class LanguageClient {
     }
 
     #take({ uri, version, diagnostics }) {
-        const path = this.#pathOf(uri);
+        const made = this.#pathOf(uri);
+        const tried = this.#trials.take(made);
+        const path = tried?.path ?? made;
         const document = this.#documents.get(path);
+
+        // What it says of the settings themselves is of when it last read them, and there may
+        // be another trial since this one.
+        if (this.isTried(path) && tried?.version !== document?.version) return;
 
         // They can be of files that are not open, too.
         if (document) {
