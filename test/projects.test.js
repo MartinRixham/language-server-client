@@ -200,6 +200,11 @@ const PROJECTS = {
         source: 'greeter.module',
         usages: { 'greeter.module': 1, 'src/Controller/GreeterController.php': 1 },
     },
+    'php-phpt': {
+        like: 'nette/utils',
+        source: 'src/Greeter.php',
+        usages: { 'src/Greeter.php': 1, 'tests/Greeter.greet.phpt': 1 },
+    },
     'lua-module': {
         like: 'nvim-lua/plenary.nvim',
         source: 'lua/greeter/init.lua',

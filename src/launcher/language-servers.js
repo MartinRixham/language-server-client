@@ -274,9 +274,9 @@ const SERVERS = [
         command: ['phpantom_lsp'],
         downloaded: 'phpantom-{arch}/phpantom_lsp',
         isolated: { sees: ['.config/phpantom_lsp'] },
-        // Drupal has the functions of each module in one of these.
-        languages: { php: 'php', module: 'php' },
-        lends: ['module'],
+        // Drupal has the functions of each module in a .module, and others have tests in .phpt.
+        languages: { php: 'php', module: 'php', phpt: 'php' },
+        lends: ['module', 'phpt'],
         omits: /\.module$/,
         // It runs the project's own PHPStan and others, or any command that the
         // project's settings give for them, and has no option not to.
