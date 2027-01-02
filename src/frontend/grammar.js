@@ -29,7 +29,7 @@ const GRAMMARS = new Map([
     ['py pyi', 'python', [theirs('python'), ours('python')]],
     ['sh bash zsh bats', 'bash', [theirs('bash')]],
     ['rb rake gemspec ru gemfile rakefile', 'ruby', [theirs('ruby'), ours('ruby')]],
-    ['php module phpt', 'php', [ours('php')]],
+    ['php module phtml phpt', 'php', [ours('php')]],
     ['lua', 'lua', [ours('lua')]],
     // These are mostly the whole of a file's name.
     ['makefile gnumakefile mk', 'make', [ours('make')]],

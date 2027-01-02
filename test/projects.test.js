@@ -205,6 +205,12 @@ const PROJECTS = {
         source: 'src/Greeter.php',
         usages: { 'src/Greeter.php': 1, 'tests/Greeter.greet.phpt': 1 },
     },
+    'php-templates': {
+        like: 'magento/magento2',
+        tests: ['view/frontend/templates/greeter.phtml'],
+        source: 'Block/Greeter.php',
+        usages: { 'Block/Greeter.php': 1, 'view/frontend/templates/greeter.phtml': 1 },
+    },
     'lua-module': {
         like: 'nvim-lua/plenary.nvim',
         source: 'lua/greeter/init.lua',

@@ -1,0 +1,4 @@
+{
+    "name": "example/greeter",
+    "autoload": { "psr-4": { "Example\\Greeter\\": "" } }
+}
