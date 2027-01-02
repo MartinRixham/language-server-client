@@ -102,6 +102,13 @@ const PROJECTS = {
             'libs/loud/tests/unit_tests/test_shout.py': 2,
         },
     },
+    'python-stubs': {
+        like: 'python-attrs/attrs',
+        definitions: { 'greeter.py': 1, 'greeter.pyi': 1 },
+        tests: ['test_greeter.py'],
+        source: 'greeter.py',
+        usages: { 'greeter.py': 1, 'greeter.pyi': 1, 'test_greeter.py': 2 },
+    },
     'rust-crate': {
         like: 'dtolnay/anyhow',
         source: 'src/lib.rs',

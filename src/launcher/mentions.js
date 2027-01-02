@@ -57,10 +57,12 @@ export async function filesMentioning(folder, name, extensions) {
 }
 
 // Where code has its types declared beside it, if it does, and the other way round: index.js
-// has index.d.ts.
+// has index.d.ts, and name.py has name.pyi.
 const TWINS = [
     [/\.d\.([mc]?)ts$/, '.$1js'],
     [/\.([mc]?)jsx?$/, '.d.$1ts'],
+    [/\.pyi$/, '.py'],
+    [/\.py$/, '.pyi'],
 ];
 
 function twinOf(path) {
@@ -69,7 +71,10 @@ function twinOf(path) {
     return pattern ? path.replace(pattern, twin) : null;
 }
 
-const isExported = (line) => /^\s*export\b/.test(line);
+// Whether a place in a line is a name that others can use, by what is before it.
+const isExported = (path, line, column) => (/\.pyi?$/.test(path)
+    ? /^((async\s+)?def\s+|class\s+)?$/.test(line.slice(0, column))
+    : /^\s*export\b/.test(line));
 
 // Adds to the `usages` of a name those of what it is exported as from the other, where one
 // of them is exported from a file of code, and the other from what declares its types. The server
@@ -80,7 +85,7 @@ export async function withDeclared(usages, name, files, findUsages) {
     const exported = (path) => {
         const lines = (texts.get(path) ?? '').split(/\r?\n/);
 
-        return placesOf(lines.join('\n'), name).filter(({ start }) => isExported(lines[start.line]));
+        return placesOf(lines.join('\n'), name).filter(({ start }) => isExported(path, lines[start.line], start.column));
     };
 
     const known = new Set(usages.map(keyOf));
