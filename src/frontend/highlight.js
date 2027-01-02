@@ -64,16 +64,24 @@ const LANGUAGES = new Map([
     ['py pyi', python],
     ['sh bash zsh', shell],
     ['rb', ruby],
-    ['yaml yml toml ini conf cfg wrap desktop editorconfig gitmodules', config],
-    ['json jsonc', json],
+    ['yaml yml clangd clang-format clang-tidy toml cargo.lock poetry.lock uv.lock', config],
+    ['ini conf cfg wrap desktop editorconfig gitmodules service timer socket properties', config],
+    ['json jsonc jsonl webmanifest geojson code-workspace', json],
     ['css', css],
-    ['html htm xml svg ui', markup],
+    ['html htm xhtml xml svg ui xsd xsl xslt csproj props targets plist', markup],
     ['build', python],     // meson.build
 ].flatMap(([extensions, definition]) => extensions.split(' ').map((extension) => [extension, definition])));
 
+// What a map has for a file of this name, by the whole of it or else by its extension, or
+// null. An extension such as .lock is not enough to tell.
+export function findByName(map, name) {
+    const lower = name.toLowerCase();
+    return map.get(lower) ?? map.get(lower.slice(lower.lastIndexOf('.') + 1)) ?? null;
+}
+
 // The language of a file of this name, or null for plain text.
 export function languageOf(name) {
-    return LANGUAGES.get(name.slice(name.lastIndexOf('.') + 1).toLowerCase()) ?? null;
+    return findByName(LANGUAGES, name);
 }
 
 // What to take a file to be called, to know its language. Commands in shell mostly have no

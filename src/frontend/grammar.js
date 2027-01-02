@@ -1,7 +1,7 @@
 // Colours source code by its syntax, with Tree-sitter. Meson builds its parsers, which
 // are not in the repository, so there may be none to load.
 
-import { escape } from './highlight.js';
+import { escape, findByName } from './highlight.js';
 import { difference } from './history.js';
 import { Syntax } from './syntax.js';
 
@@ -9,7 +9,7 @@ import { Syntax } from './syntax.js';
 const theirs = (language, file = 'highlights') => `tree-sitter/${language}/queries/${file}.scm`;
 const ours = (language) => `queries/${language}.scm`;
 
-// By file extension: a parser, and queries of which the later patterns win.
+// By file extension, or a file's whole name: a parser, and queries of which the later patterns win.
 const GRAMMARS = new Map([
     ['js mjs cjs jsx', 'javascript',
         [theirs('javascript'), theirs('javascript', 'highlights-jsx'), ours('javascript')]],
@@ -34,15 +34,15 @@ const GRAMMARS = new Map([
     // These are mostly the whole of a file's name.
     ['makefile gnumakefile mk', 'make', [ours('make')]],
     ['dockerfile containerfile', 'dockerfile', [ours('dockerfile')]],
-    ['yaml yml', 'yaml', [theirs('yaml')]],
-    ['toml', 'toml', [theirs('toml'), ours('toml')]],
+    ['yaml yml clangd clang-format clang-tidy', 'yaml', [theirs('yaml')]],
+    ['toml cargo.lock poetry.lock uv.lock', 'toml', [theirs('toml'), ours('toml')]],
     // A .conf could be anything, and this grammar fails on a .desktop's Name[de].
-    ['ini cfg wrap editorconfig gitmodules', 'ini', [ours('ini')]],
-    ['json jsonc', 'json', [theirs('json'), ours('json')]],
+    ['ini cfg wrap editorconfig gitmodules service timer socket properties', 'ini', [ours('ini')]],
+    ['json jsonc jsonl webmanifest geojson code-workspace', 'json', [theirs('json'), ours('json')]],
     ['css', 'css', [theirs('css'), ours('css')]],
     ['scss', 'scss', [ours('scss')]],
     ['html htm', 'html', [theirs('html'), ours('html')]],
-    ['xml svg ui', 'xml', [ours('xml')]],
+    ['xml xhtml svg ui xsd xsl xslt csproj props targets plist', 'xml', [ours('xml')]],
     ['md markdown', 'markdown', [ours('markdown')]],
     ['diff patch', 'diff', [ours('diff')]],
 ].flatMap(([extensions, parser, queries]) => {
@@ -52,7 +52,7 @@ const GRAMMARS = new Map([
 
 // The files of the grammar for a file of this name, if there is one.
 export function grammarOf(name) {
-    return GRAMMARS.get(name.slice(name.lastIndexOf('.') + 1).toLowerCase()) ?? null;
+    return findByName(GRAMMARS, name);
 }
 
 // The class for each of the queries' names, or for the part before its first

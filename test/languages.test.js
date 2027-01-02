@@ -4,6 +4,7 @@
 import GLib from 'gi://GLib';
 
 import { createHighlighter, grammarOf } from '../src/frontend/grammar.js';
+import { languageOf } from '../src/frontend/highlight.js';
 
 const FRONTEND = GLib.filename_from_uri(GLib.uri_resolve_relative(import.meta.url, '../src/frontend', GLib.UriFlags.NONE))[0];
 
@@ -82,6 +83,13 @@ const SAMPLES = [
         ['keyword:&lt;?php', 'keyword:class', 'type:A', 'type:B', 'function:f', 'type:C', 'keyword:$this', 'function:g', 'string:\'d\'', 'keyword:null', 'number:1', 'property:e', 'comment:// h']],
     ['a.scss', '$a: 1px; // b\n.c { &:hover { color: $a; } @include f($a); d: "e"; }',
         ['number:1px', 'comment:// b', 'property:c', 'keyword:&amp;', 'property:color', 'keyword:@include', 'function:f', 'string:"e"']],
+    ['.clang-format', '---\nA: B\nC: 4\n...\n', ['property:A', 'string:B', 'number:4']],
+    ['Cargo.lock', '# a\nb = 4\n\n[[c]]\nd = [\n "e",\n]\n', ['comment:# a', 'property:b', 'number:4', 'type:c', 'property:d', 'string:"e"']],
+    ['a.service', '[A]\nB=c d\nB=\nE="F=g"\n', ['type:A', 'property:B', 'string:c d', 'property:E', 'string:"F=g"']],
+    ['a.properties', '#A\nb.c=d\ne=\nf=g\n', ['property:b.c', 'string:d', 'property:e', 'property:f', 'string:g']],
+    ['a.jsonl', '{"a": 1}\n{"b": null}\n', ['property:"a"', 'number:1', 'property:"b"', 'keyword:null']],
+    ['a.xhtml', '<?xml version="1.0"?>\n<!DOCTYPE html PUBLIC "a" "b">\n<html c="d"><br/></html>',
+        ['keyword:DOCTYPE', 'keyword:html', 'property:c', 'string:"d"', 'keyword:br']],
 ];
 
 for (const [name, text, expected] of SAMPLES) {
@@ -95,6 +103,31 @@ for (const [name, text, expected] of SAMPLES) {
         expect(unescaped).toBe(text);
     });
 }
+
+// Names of files that are in the language of another.
+const SAME = {
+    'a.yaml': ['a.yml', '.clangd', '.clang-format', '.clang-tidy'],
+    'a.toml': ['Cargo.lock', 'poetry.lock', 'uv.lock'],
+    'a.ini': ['a.service', 'a.timer', 'a.socket', 'a.properties'],
+    'a.json': ['a.jsonl', 'a.webmanifest', 'a.geojson', 'a.code-workspace'],
+    'a.xml': ['a.xhtml', 'a.xsd', 'a.xsl', 'a.xslt', 'a.csproj', 'a.props', 'a.targets', 'a.plist'],
+};
+
+for (const [name, others] of Object.entries(SAME)) {
+    it(`knows ${others.join(', ')} to be as ${name}, with a grammar or without`, () => {
+        for (const other of others) {
+            expect(grammarOf(other)).withContext(other).toBe(grammarOf(name));
+            expect(languageOf(other)).withContext(other).toBe(languageOf(name));
+        }
+        expect(grammarOf(name)).not.toBeNull();
+        expect(languageOf(name)).not.toBeNull();
+    });
+}
+
+it('does not take every .lock to be in one language', () => {
+    expect(grammarOf('yarn.lock')).toBeNull();
+    expect(languageOf('yarn.lock')).toBeNull();
+});
 
 it('does not colour a name as a function when it is a variable', () => {
     expect(highlight('a.rb', 'b = a')).toBe('b = a');
