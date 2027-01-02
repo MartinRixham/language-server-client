@@ -38,6 +38,11 @@ const PROJECTS = {
         source: 'src/greeter.ts',
         usages: { 'src/greeter.spec.ts': 2, 'src/greeter.ts': 1, 'test/greeter.e2e-spec.ts': 2 },
     },
+    'typescript-base-url': {
+        like: 'hoppscotch/hoppscotch',
+        source: 'src/greeter.ts',
+        usages: { 'src/greeter.ts': 1, 'test/greeter.spec.ts': 2 },
+    },
     'typescript-source-only': {
         like: 'sindresorhus/ky',
         source: 'source/index.ts',

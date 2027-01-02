@@ -87,6 +87,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
             }
 
             const configuration = await server.configuration?.(folder);
+            const provided = await server.provides?.(folder) ?? [];
 
             // It may have been for a folder that is no longer open.
             if (!argv || current !== clients) return null;
@@ -108,8 +109,8 @@ export function problemApi(find = findServer, contain = containServer, { get = d
                 late: server.late,
             });
 
-            if (file) {
-                client.provide(file.path, file.language, file.text);
+            for (const each of [...provided, ...(file ? [file] : [])]) {
+                client.provide(each.path, each.language, each.text);
             }
 
             return client;

@@ -6,6 +6,7 @@ import { luaSettings } from './lua.js';
 import { pythonSettings } from './python.js';
 import { rubyCommand, rubyContainer, rubyOptions } from './ruby.js';
 import { scalaContainer } from './scala.js';
+import { typescriptSettings } from './typescript.js';
 
 // Where Python and its packages can be in the home, by pip, pyenv, uv, Conda and so on.
 // Only these of what some of them keep, as they can have passwords in the rest.
@@ -56,7 +57,8 @@ const C_LIBRARIES = [
 // so is given the files that may have some. It does not find those that are linked by
 // what is `unlinked` in a file, though it does find what they are defined as. One that is
 // `late` can answer as if a change that it was just told of had not been made.
-// `configuration` gives what to tell a server that asks for its settings in a folder.
+// `configuration` gives what to tell a server that asks for its settings in a folder, and
+// `provides` the files that it is to see in place of those there.
 
 // As the server has it with no such file, except that it takes in the whole folder.
 const JS_PROJECT = {
@@ -137,6 +139,7 @@ const SERVERS = [
             ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'typescriptreact',
         },
         lends: true,
+        provides: typescriptSettings,
         // CommonJS, as TypeScript 7 has it.
         unlinked: /\brequire\s*\(|\bexports\b/,
         project: {

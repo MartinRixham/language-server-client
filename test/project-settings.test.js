@@ -7,6 +7,7 @@ import { clangProject, quotedIn } from '../src/launcher/c.js';
 import { goSettings, testTagsIn } from '../src/launcher/go.js';
 import { luaSettings } from '../src/launcher/lua.js';
 import { pythonSettings } from '../src/launcher/python.js';
+import { typescriptSettings, withoutBaseUrl } from '../src/launcher/typescript.js';
 import { removeTree } from './remove-tree.js';
 
 describe('what a server is told of a folder', () => {
@@ -71,5 +72,25 @@ describe('what a server is told of a folder', () => {
         expect(await goSettings(folder)).toEqual({ gopls: {} });
         write('a_test.go', '//go:build integration\n\npackage a\n');
         expect(await goSettings(folder)).toEqual({ gopls: { buildFlags: ['-tags=integration'] } });
+    });
+
+    it('is settings for TypeScript that say with paths what baseUrl did', async () => {
+        const text = `{
+            // "baseUrl": "not",
+            "extends": "./a.json", /* b */
+            "compilerOptions": { "baseUrl": "./src", "strict": true, "paths": { "@/*": ["./*", "../c//d/*",], }, },
+        }`;
+        expect(withoutBaseUrl(text)).toEqual({
+            extends: './a.json',
+            compilerOptions: { strict: true, paths: { '@/*': ['./src/*', './src/../c/d/*'], '*': ['./src/*'] } },
+        });
+        expect(withoutBaseUrl('{ "compilerOptions": { "baseUrl": "." } }').compilerOptions.paths).toEqual({ '*': ['./*'] });
+        expect(withoutBaseUrl('{ "compilerOptions": { "strict": true } }')).toBe(null);
+        expect(withoutBaseUrl('{')).toBe(null);
+
+        write('tsconfig.json', '{ "compilerOptions": { "baseUrl": "." } }');
+        write('a/tsconfig.json', '{}');
+        write('node_modules/b/tsconfig.json', '{ "compilerOptions": { "baseUrl": "." } }');
+        expect((await typescriptSettings(folder)).map(({ path }) => path)).toEqual([`${folder}/tsconfig.json`]);
     });
 });
