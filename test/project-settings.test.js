@@ -5,6 +5,7 @@ import Gio from 'gi://Gio';
 
 import { clangProject, quotedIn } from '../src/launcher/c.js';
 import { goSettings, testTagsIn } from '../src/launcher/go.js';
+import { sourcePathsIn } from '../src/launcher/java.js';
 import { luaSettings } from '../src/launcher/lua.js';
 import { pythonSettings } from '../src/launcher/python.js';
 import { typescriptSettings, withoutBaseUrl } from '../src/launcher/typescript.js';
@@ -72,6 +73,14 @@ describe('what a server is told of a folder', () => {
         expect(await goSettings(folder)).toEqual({ gopls: {} });
         write('a_test.go', '//go:build integration\n\npackage a\n');
         expect(await goSettings(folder)).toEqual({ gopls: { buildFlags: ['-tags=integration'] } });
+    });
+
+    it('is where Java\'s packages start', async () => {
+        write('src/main/a/b/C.java', '// It is\npackage a.b;\n');
+        write('src/main/D.java', 'class D { }\n');
+        write('src/tests/a/CTest.java', 'package a ;\n');
+        write('wrong/E.java', 'package f;\n');
+        expect(await sourcePathsIn(folder)).toEqual(['src/main', 'src/tests']);
     });
 
     it('is settings for TypeScript that say with paths what baseUrl did', async () => {

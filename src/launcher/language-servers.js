@@ -1,6 +1,8 @@
 import { clangProject } from './c.js';
 import { goSettings } from './go.js';
-import { javaCommand, javaContainer, javaOptions, javaOptionsFor, javaSources, MIN_JAVA } from './java.js';
+import {
+    JAVA_BUILDS, javaCommand, javaContainer, javaFilesOptions, javaOptions, javaOptionsFor, javaSources, MIN_JAVA,
+} from './java.js';
 import { kotlinContainer, kotlinSources } from './kotlin.js';
 import { luaSettings } from './lua.js';
 import { pythonSettings } from './python.js';
@@ -181,6 +183,7 @@ const SERVERS = [
         downloaded: 'jdtls',
         languages: { java: 'java' },
         options: javaOptions,
+        project: { names: JAVA_BUILDS, patterns: ['*.java'], options: javaFilesOptions },
         optionsFor: javaOptionsFor,
         own: { version: ['java', '--version'], atLeast: MIN_JAVA, command: javaCommand },
         container: javaContainer,

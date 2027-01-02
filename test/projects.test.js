@@ -209,6 +209,14 @@ const PROJECTS = {
             'src/test/java/com/example/greeter/GreeterTest.java': 1,
         },
     },
+    'java-ant': {
+        like: 'apache/ant',
+        source: 'src/main/com/example/greeter/Greeter.java',
+        usages: {
+            'src/main/com/example/greeter/Greeter.java': 1,
+            'src/tests/junit/com/example/greeter/GreeterTest.java': 1,
+        },
+    },
     'kotlin-gradle': {
         like: 'InsertKoinIO/koin',
         source: 'src/main/kotlin/com/example/greeter/Greeter.kt',

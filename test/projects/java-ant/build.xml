@@ -1,0 +1,6 @@
+<project name="greeter" default="compile">
+  <target name="compile">
+    <mkdir dir="build/classes"/>
+    <javac srcdir="src/main" destdir="build/classes" includeantruntime="false"/>
+  </target>
+</project>

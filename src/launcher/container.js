@@ -174,7 +174,7 @@ async function importWithServer(container, places, folder) {
     const finished = new Promise((resolve) => { done = resolve; });
 
     const client = new LanguageClient(onHost(containerCommand(container, places, true)), folder,
-        container.options({ ...places, importing: true }), () => { }, {
+        await container.options({ ...places, importing: true }), () => { }, {
             onNotification: (method, params) => {
                 failed ||= hasFailed(method, params);
 
@@ -268,7 +268,7 @@ export async function containServer(server, folder, tell, get, agrees) {
     const nearest = projects.length === 1 ? projects[0] : folder;
     const isAround = container.around && projects.some((path) => folder.startsWith(`${path}/`));
     const inside = container.whole ? root : imports || isAround ? nearest : folder;
-    const places = { id, server: program, root, inside, packages, built, library, lock, project };
+    const places = { id, server: program, root, projects, inside, packages, built, library, lock, project };
     let isComplete = true;
     let isImported = false;
 
@@ -309,7 +309,7 @@ export async function containServer(server, folder, tell, get, agrees) {
 
     return {
         argv: onHost(containerCommand(container, places)),
-        options: container.options({ ...places, importing: false }),
+        options: await container.options({ ...places, importing: false }),
         folder: container.folder?.(places) ?? inside,
         configuration: container.configuration?.(places),
         isReady: container.saysReady?.(places) === false ? undefined : container.isReady,
