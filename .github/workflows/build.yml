@@ -16,29 +16,47 @@ jobs:
     container:
       image: fedora:latest
       # WebKit sandboxes its processes with bubblewrap, which cannot create
-      # namespaces in an unprivileged container.
-      options: --privileged
+      # namespaces in an unprivileged container. Podman cannot keep its images on the
+      # container's own overlay, so has a volume.
+      options: --privileged --volume /var/lib/containers
     steps:
       - name: Install dependencies
         # gjs-tests has the Jasmine that runs the tests, and checkout needs git
         # to fetch the submodule. The integration tests run in a headless mutter,
         # on a session bus from dbus-daemon. PHP's server is confined by setpriv,
         # from util-linux, and some come in a zip. Clang and lld build Tree-sitter for WebAssembly.
+        # Podman runs the servers that need a container, and the app does not download Go's.
         run: >-
           dnf install -y --setopt=install_weak_deps=False
           git gjs gjs-tests meson ninja-build gtk4 libadwaita webkitgtk6.0
           mutter dbus-daemon util-linux unzip clang lld
+          podman golang gopls
+      - name: Let Podman run in a container
+        # There is no systemd here to make control groups, or to keep its log.
+        run: |
+          mkdir -p /etc/containers/containers.conf.d
+          cat > /etc/containers/containers.conf.d/nested.conf <<'EOF'
+          [containers]
+          cgroups = "disabled"
+          [engine]
+          cgroup_manager = "cgroupfs"
+          events_logger = "file"
+          EOF
       - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Configure
         # Without minijasmine meson only warns, and there are no tests to fail.
         run: meson setup build --fatal-meson-warnings -Dintegration_tests=enabled
-      - name: Download the language servers
-        # Without them the tests of what they find are skipped.
-        run: gjs -m test/get-servers.js
       - name: Test
+        # This downloads the language servers, as the app would.
         run: meson test -C build --print-errorlogs
+      - name: Expect no test to have been skipped
+        run: |
+          if grep -E '# SKIP|^result: +(skipped|.*SKIP)' build/meson-logs/testlog.txt; then
+            echo '::error::Some tests were skipped'
+            exit 1
+          fi
       - name: Install
         run: meson install -C build --destdir "$RUNNER_TEMP/install"
 

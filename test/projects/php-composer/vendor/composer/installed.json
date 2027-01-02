@@ -1,0 +1,13 @@
+{
+    "packages": [
+        {
+            "name": "phpunit/phpunit",
+            "version": "11.5.0",
+            "type": "library",
+            "autoload": { "classmap": ["src/"] },
+            "install-path": "../phpunit/phpunit"
+        }
+    ],
+    "dev": true,
+    "dev-package-names": ["phpunit/phpunit"]
+}

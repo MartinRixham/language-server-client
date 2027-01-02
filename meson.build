@@ -103,13 +103,24 @@ if minijasmine.found()
     suite: 'unit',
   )
 
-  # Apart, as these wait for the language servers.
+  # Apart, as these wait for the language servers. They download any that are missing, so
+  # are not to run at once.
   test('real-servers', minijasmine,
     args: [files('test/real-servers.test.js'), '-m'],
     env: { 'GJS_DEBUG_OUTPUT': '/dev/null' },
     protocol: 'tap',
     suite: 'unit',
-    timeout: 120,
+    is_parallel: false,
+    timeout: 1800,
+  )
+
+  # Apart too, as some of these download a container and import a project in it.
+  test('projects', minijasmine,
+    args: [files('test/projects.test.js'), '-m'],
+    env: { 'GJS_DEBUG_OUTPUT': '/dev/null' },
+    protocol: 'tap',
+    suite: 'unit',
+    timeout: 3600,
   )
 
   # The app in a real window, in a headless mutter, as Prakriti tests its own.

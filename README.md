@@ -170,12 +170,11 @@ meson setup build
 meson test -C build
 ```
 
-What the language servers find is tested with those that are there. To download the ones
-that the app would:
-
-```sh
-gjs -m test/get-servers.js
-```
+What the language servers find is tested too, in small projects that are set out as
+many on GitHub are, which are in `test/projects`. A server that is missing is downloaded
+to where the app has it, as if you had chosen Install, with the containers that some need.
+The first time, that takes about 4 GB, and some minutes. Only what the app cannot download
+is skipped if you do not have it, which is `gopls`, and on Arm `clangd`.
 
 Those in `test/integration` run the app in a real window, in a headless
 [mutter](https://mutter.gnome.org/), and change its folder from outside. They are

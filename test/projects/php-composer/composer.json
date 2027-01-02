@@ -1,0 +1,5 @@
+{
+    "name": "example/greeter",
+    "autoload": { "psr-4": { "Greeter\\": "src/Greeter" } },
+    "autoload-dev": { "psr-4": { "Greeter\\": "tests/Greeter" } }
+}

@@ -1,0 +1,11 @@
+[build-system]
+requires = ["flit_core>=3.11,<4"]
+build-backend = "flit_core.buildapi"
+
+[project]
+name = "greeter"
+version = "1.0.0"
+description = "Greets people."
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

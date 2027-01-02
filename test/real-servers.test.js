@@ -1,5 +1,5 @@
-// What the language servers themselves find, each if it is there: test/get-servers.js
-// downloads those that the app would.
+// What the language servers themselves find. One that is missing is downloaded, as the app
+// would.
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
@@ -10,6 +10,7 @@ import { findServer } from '../src/launcher/find-server.js';
 import { serverFor } from '../src/launcher/language-servers.js';
 import { problemApi } from '../src/launcher/problems.js';
 import { outputOf } from '../src/launcher/process.js';
+import { canBeHad, DOWNLOAD_TIME, openAsUser } from './as-user.js';
 import { removeTree } from './remove-tree.js';
 
 // How often to ask, in milliseconds, and how many times. Some answer with what
@@ -79,11 +80,6 @@ describe('opening a folder does not run', () => {
         it(what, async () => {
             const [name] = Object.keys(files);
 
-            if (!await findServer(serverFor(name).server)) {
-                pending('its server is not installed');
-                return;
-            }
-
             const folder = GLib.Dir.make_tmp('lsc-XXXXXX');
             const api = problemApi();
 
@@ -94,7 +90,7 @@ describe('opening a folder does not run', () => {
                 GLib.chmod(`${folder}/program`, 0o700);
 
                 const path = `${folder}/${name}`;
-                await api.openDocument(folder, path, 1, files[name]);
+                await openAsUser(api, folder, path, 1, files[name]);
                 expect(await api.findsUsages(path)).toBe(true);
 
                 for (let tries = 0; tries < RUN_TIME; tries++) {
@@ -109,7 +105,7 @@ describe('opening a folder does not run', () => {
                 api.stopServers();
                 removeTree(Gio.File.new_for_path(folder));
             }
-        }, INTERVAL * RUN_TIME * 3);
+        }, DOWNLOAD_TIME);
     }
 });
 
@@ -133,12 +129,9 @@ const HOSTILE = {
 
 it('a Rust project in a container can change nothing outside, nor use the network', async () => {
     const { server } = serverFor('lib.rs');
-    const { image, installed } = server.container;
 
-    // It is not for a test to download it.
-    if (!await findServer(server) || await outputOf(['sh', '-c', installed]) !== null
-        || await outputOf(['podman', 'image', 'exists', image]) === null) {
-        pending('there is no image of Rust, or no need of it');
+    if (await outputOf(['sh', '-c', server.container.installed]) !== null) {
+        pending('Rust is installed, so there is no need of a container');
         return;
     }
 
@@ -156,7 +149,7 @@ it('a Rust project in a container can change nothing outside, nor use the networ
 
         const path = `${folder}/src/lib.rs`;
         const text = HOSTILE['src/lib.rs'];
-        await api.openDocument(folder, path, 1, text);
+        await openAsUser(api, folder, path, 1, text);
         let matches = [];
 
         // The build script says that it is there.
@@ -178,19 +171,9 @@ it('a Rust project in a container can change nothing outside, nor use the networ
         removeTree(Gio.File.new_for_path(folder));
         removeTree(Gio.File.new_for_path(own));
     }
-}, INTERVAL * TRIES * 2);
+}, DOWNLOAD_TIME);
 
 it('usages are found in Java, in a container', async () => {
-    const { server } = serverFor('A.java');
-    const { image, images } = server.container;
-
-    for (const each of [image, ...Object.values(images)]) {
-        if (await outputOf(['podman', 'image', 'exists', each]) === null) {
-            pending('there is no image of Java');
-            return;
-        }
-    }
-
     const folder = GLib.Dir.make_tmp('lsc-XXXXXX');
     const api = problemApi();
 
@@ -200,7 +183,7 @@ it('usages are found in Java, in a container', async () => {
         GLib.mkdir_with_parents(`${folder}/src/p`, 0o700);
         GLib.file_set_contents(path, text);
         GLib.file_set_contents(`${folder}/src/p/B.java`, 'package p; class B { int b = A.thing(); }\n');
-        await api.openDocument(folder, path, 1, text);
+        await openAsUser(api, folder, path, 1, text);
         let found = [];
 
         for (let tries = 0; tries < TRIES && !found.includes('src/p/B.java'); tries++) {
@@ -217,7 +200,7 @@ it('usages are found in Java, in a container', async () => {
         removeTree(Gio.File.new_for_path(folder));
         removeTree(Gio.File.new_for_path(cacheOf(folder, 'Java').own));
     }
-}, INTERVAL * TRIES * 2);
+}, DOWNLOAD_TIME);
 
 describe('with nothing to say what is in the project, usages in a file that is not open', () => {
     let folder;
@@ -238,8 +221,8 @@ describe('with nothing to say what is in the project, usages in a file that is n
             const names = Object.keys(files);
             const [name, other] = names;
 
-            if (!await findServer(serverFor(name).server)) {
-                pending('its server is not installed');
+            if (!await canBeHad(name)) {
+                pending('the app cannot download its server, and it is not installed');
                 return;
             }
 
@@ -248,7 +231,7 @@ describe('with nothing to say what is in the project, usages in a file that is n
             }
 
             const path = `${folder}/${name}`;
-            await api.openDocument(folder, path, 1, files[name]);
+            await openAsUser(api, folder, path, 1, files[name]);
             expect(await api.findsUsages(path)).toBe(true);
             let found = [];
 
@@ -260,6 +243,6 @@ describe('with nothing to say what is in the project, usages in a file that is n
 
             expect(found).toContain(other);
             expect(Gio.File.new_for_path(folder).get_child('.cache').query_exists(null)).toBe(false);
-        }, INTERVAL * TRIES * 2);
+        }, DOWNLOAD_TIME);
     }
 });

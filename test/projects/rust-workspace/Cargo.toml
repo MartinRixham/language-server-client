@@ -1,0 +1,22 @@
+[package]
+name = "greeter"
+version = "1.0.0"
+autotests = false
+edition.workspace = true
+
+[[bin]]
+path = "crates/core/main.rs"
+name = "greeter"
+
+[[test]]
+name = "integration"
+path = "tests/tests.rs"
+
+[workspace]
+members = ["crates/greeting"]
+
+[workspace.package]
+edition = "2021"
+
+[dependencies]
+greeting = { path = "crates/greeting" }

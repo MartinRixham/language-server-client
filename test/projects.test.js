@@ -1,0 +1,315 @@
+// That the app fully works with projects that are set out as those on GitHub commonly are,
+// each a small one in test/projects: it finds what is wrong, types, definitions and
+// usages. Most have their tests apart from their source, and some have settings that leave
+// the tests out. A server that is missing is downloaded, as the app would.
+
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+
+import { cacheOf } from '../src/launcher/cache.js';
+import { serverFor } from '../src/launcher/language-servers.js';
+import { problemApi } from '../src/launcher/problems.js';
+import { outputOf } from '../src/launcher/process.js';
+import { canBeHad, DOWNLOAD_TIME, openAsUser } from './as-user.js';
+import { removeTree } from './remove-tree.js';
+
+// How often to ask, in milliseconds, and how many times. Some answer with what they have
+// read so far.
+const INTERVAL = 250;
+const TRIES = 120;
+
+// How long a person would take to start to type, at the least, in milliseconds. Lua's server
+// can lose what it finds if a file changes as it first looks at it.
+const READING_TIME = 1000;
+
+// Where each defines `greet`, and every file that uses it, with how many times, in order
+// of their paths. `like` is whose layout it has, and `directory` where it is, if not by
+// its own name. `made` is what a build would have left, from the path of the folder.
+const PROJECTS = {
+    'typescript-whole': {
+        like: 'nestjs/typescript-starter',
+        source: 'src/greeter.ts',
+        usages: { 'src/greeter.spec.ts': 2, 'src/greeter.ts': 1, 'test/greeter.e2e-spec.ts': 2 },
+    },
+    'typescript-monorepo': {
+        like: 'vuejs/core',
+        source: 'packages/core/src/index.ts',
+        usages: {
+            'packages/core/__tests__/greet.spec.ts': 2,
+            'packages/core/src/index.ts': 1,
+            'packages/loud/__tests__/shout.spec.ts': 2,
+        },
+    },
+    'python-src': {
+        like: 'pallets/flask',
+        source: 'src/greeter/greeting.py',
+        usages: { 'src/greeter/__init__.py': 2, 'src/greeter/greeting.py': 1, 'tests/test_greeting.py': 2 },
+    },
+    'python-flat': {
+        like: 'encode/httpx',
+        source: 'greeter/greeting.py',
+        usages: { 'greeter/__init__.py': 2, 'greeter/greeting.py': 1, 'tests/test_greeting.py': 2 },
+    },
+    'rust-crate': {
+        like: 'dtolnay/anyhow',
+        source: 'src/lib.rs',
+        usages: { 'src/lib.rs': 2, 'tests/greet.rs': 2 },
+    },
+    'rust-workspace': {
+        like: 'BurntSushi/ripgrep',
+        source: 'crates/greeting/src/lib.rs',
+        usages: { 'crates/core/main.rs': 1, 'crates/greeting/src/lib.rs': 1, 'tests/tests.rs': 2 },
+    },
+    'c-cmake': {
+        like: 'DaveGamble/cJSON',
+        source: 'greeter.c',
+        usages: { 'greeter.c': 1, 'greeter.h': 1, 'tests/greeter_tests.c': 1 },
+    },
+    'cpp-cmake, once built': {
+        like: 'fmtlib/fmt',
+        directory: 'cpp-cmake',
+        made: (folder) => ({
+            'build/compile_commands.json': JSON.stringify(['src/greeter.cc', 'test/greeter-test.cc'].map((file) => ({
+                directory: `${folder}/build`,
+                command: `c++ -I${folder}/include -c ${folder}/${file}`,
+                file: `${folder}/${file}`,
+            }))),
+        }),
+        source: 'src/greeter.cc',
+        usages: { 'include/greeter/greeter.h': 1, 'src/greeter.cc': 1, 'test/greeter-test.cc': 1 },
+    },
+    'php-composer': {
+        like: 'Seldaek/monolog',
+        source: 'src/Greeter/Greeter.php',
+        usages: { 'src/Greeter/Greeter.php': 1, 'tests/Greeter/GreeterTest.php': 1 },
+    },
+    'lua-module': {
+        like: 'nvim-lua/plenary.nvim',
+        source: 'lua/greeter/init.lua',
+        usages: { 'lua/greeter/init.lua': 1, 'tests/greeter_spec.lua': 1 },
+    },
+    'shell-script': {
+        like: 'nvm-sh/nvm',
+        // There are none in Shell.
+        hasTypes: false,
+        source: 'greeter.sh',
+        usages: { 'greeter.sh': 1, 'test/greeter_test.sh': 1 },
+    },
+    'java-maven': {
+        like: 'google/gson',
+        source: 'src/main/java/com/example/greeter/Greeter.java',
+        usages: {
+            'src/main/java/com/example/greeter/Greeter.java': 1,
+            'src/test/java/com/example/greeter/GreeterTest.java': 1,
+        },
+    },
+    'java-gradle': {
+        like: 'spring-projects/spring-petclinic',
+        source: 'src/main/java/com/example/greeter/Greeter.java',
+        usages: {
+            'src/main/java/com/example/greeter/Greeter.java': 1,
+            'src/test/java/com/example/greeter/GreeterTest.java': 1,
+        },
+    },
+    'kotlin-gradle': {
+        like: 'InsertKoinIO/koin',
+        source: 'src/main/kotlin/com/example/greeter/Greeter.kt',
+        usages: {
+            'src/main/kotlin/com/example/greeter/Greeter.kt': 1,
+            'src/test/kotlin/com/example/greeter/GreeterTest.kt': 1,
+        },
+    },
+    'scala-sbt-2': {
+        like: 'scallop/scallop',
+        source: 'src/main/scala/greeter/Greeter.scala',
+        usages: {
+            'src/main/scala/greeter/Greeter.scala': 1,
+            'src/test/scala/greeter/GreeterSuite.scala': 1,
+        },
+    },
+    'go-module': {
+        like: 'spf13/cobra',
+        source: 'greeter.go',
+        usages: { 'greeter.go': 1, 'greeter_test.go': 1 },
+    },
+};
+
+const IS_TEST = /(^|\/)(tests?|__tests__)\/|[._](test|spec)\./;
+
+// What to write in a test that is wrong, by the language: what it is in place of, and that.
+// If the server can tell, it is only wrong by how the source defines `greet`.
+const MISTAKES = {
+    typescript: ["greet('Ada')", 'greet(1)'],
+    python: ['greet("Ada")', 'greet(1)'],
+    rust: ['greet("Ada")', 'greet()'],
+    c: ['greet("Ada")', 'greet()'],
+    cpp: ['greet("Ada")', 'greet()'],
+    php: ["greet('Ada')", "grete('Ada')"],
+    lua: ['greet("Ada")', 'greet({})'],
+    shellscript: ['"$(greet Ada)"', '$(greet Ada)'],
+    java: ['greet("Ada")', 'greet(1)'],
+    kotlin: ['greet("Ada")', 'greet(1)'],
+    scala: ['greet("Ada")', 'greet(1)'],
+    go: ['greet("Ada")', 'greet(1)'],
+};
+
+const HERE = Gio.File.new_for_uri(import.meta.url).get_parent().get_child('projects');
+
+const delay = (time = INTERVAL) => new Promise((resolve) => {
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, time, () => {
+        resolve();
+        return GLib.SOURCE_REMOVE;
+    });
+});
+
+function copyTree(from, to) {
+    if (from.query_file_type(Gio.FileQueryInfoFlags.NONE, null) !== Gio.FileType.DIRECTORY) {
+        from.copy(to, Gio.FileCopyFlags.NONE, null, null);
+        return;
+    }
+
+    GLib.mkdir_with_parents(to.get_path(), 0o700);
+
+    for (const info of from.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null)) {
+        copyTree(from.get_child(info.get_name()), to.get_child(info.get_name()));
+    }
+}
+
+const textOf = (path) => new TextDecoder().decode(GLib.file_get_contents(path)[1]);
+
+// Where `greet` is first in a text, from 0.
+function placeOfGreet(text) {
+    const lines = text.split('\n');
+    const line = lines.findIndex((each) => /\bgreet\b/.test(each));
+
+    return [line, lines[line].search(/\bgreet\b/)];
+}
+
+// The places found, as { name: how many }.
+const countsOf = ({ files }) => Object.fromEntries(files.map(({ name, snippets }) =>
+    [name, snippets.flatMap(({ matches }) => matches).length]));
+
+// Asks until the answer `isRight`, or for as long as it may take. Gives the last.
+async function askUntil(ask, isRight) {
+    let found;
+
+    for (let i = 0; i < TRIES; i++) {
+        found = await ask();
+        if (isRight(found)) break;
+        await delay();
+    }
+
+    return found;
+}
+
+const isSame = (expected) => (found) => JSON.stringify(found) === JSON.stringify(expected);
+
+// Keeps what is wrong in each file, as the page does, by its path.
+function problemsOf(api) {
+    const all = new Map();
+
+    const listen = async () => {
+        for (;;) {
+            for (const { path, problems } of await api.nextProblems()) {
+                all.set(path, problems.map(({ start, message }) => ({ line: start.line, message })));
+            }
+        }
+    };
+
+    listen();
+
+    return all;
+}
+
+async function removeCache(folder, { container }) {
+    if (!container) return;
+
+    const { id, own } = cacheOf(folder, container.name);
+    await outputOf(['podman', 'rm', '--force', '--ignore', '--time=1', `lsc-${id}`]);
+
+    if (GLib.file_test(own, GLib.FileTest.EXISTS)) {
+        removeTree(Gio.File.new_for_path(own));
+    }
+}
+
+describe('everything works in a project like', () => {
+    for (const [name, project] of Object.entries(PROJECTS)) {
+        const { like, directory = name, made, source, usages, hasTypes = true } = project;
+
+        it(`${like}: ${name}`, async () => {
+            if (!await canBeHad(source)) {
+                pending('the app cannot download its server, and it is not installed');
+                return;
+            }
+
+            const { server, language } = serverFor(source);
+            const folder = GLib.Dir.make_tmp('lsc-XXXXXX');
+            const api = problemApi();
+            const wrong = problemsOf(api);
+            const tests = Object.keys(usages).filter((each) => IS_TEST.test(each));
+
+            try {
+                copyTree(HERE.get_child(directory), Gio.File.new_for_path(folder));
+
+                for (const [each, text] of Object.entries(made?.(folder) ?? {})) {
+                    GLib.mkdir_with_parents(GLib.path_get_dirname(`${folder}/${each}`), 0o700);
+                    GLib.file_set_contents(`${folder}/${each}`, text);
+                }
+
+                // Only the source is open, as a server finds what is in any open file.
+                const path = `${folder}/${source}`;
+                const text = textOf(path);
+                await openAsUser(api, folder, path, 1, text);
+                expect(await api.findsUsages(path)).withContext('can find usages').toBe(true);
+                expect(await api.findsDefinitions(path)).withContext('can find definitions').toBe(true);
+                expect(await api.findsTypes(path)).withContext('can find types').toBe(true);
+
+                const used = async () => countsOf(await api.findUsages(folder, path, ...placeOfGreet(text)));
+                expect(await askUntil(used, isSame(usages))).withContext('usages').toEqual(usages);
+
+                for (const each of tests) {
+                    const test = `${folder}/${each}`;
+                    const code = textOf(test);
+                    const place = placeOfGreet(code);
+                    await openAsUser(api, folder, test, 1, code);
+
+                    const defined = async () => countsOf(await api.findDefinitions(folder, test, ...place));
+                    expect(await askUntil(defined, isSame({ [source]: 1 })))
+                        .withContext(`definition from ${each}`).toEqual({ [source]: 1 });
+
+                    const usedFromTest = async () => countsOf(await api.findUsages(folder, test, ...place));
+                    expect(await askUntil(usedFromTest, isSame(usages)))
+                        .withContext(`usages from ${each}`).toEqual(usages);
+
+                    if (hasTypes) {
+                        const type = await askUntil(() => api.findType(test, ...place), (found) => found?.includes('greet'));
+                        expect(type).withContext(`type in ${each}`).toContain('greet');
+                    }
+                }
+
+                const [from, to] = MISTAKES[language];
+                const test = tests.map((each) => `${folder}/${each}`).find((each) => textOf(each).includes(from));
+                const code = textOf(test);
+                const line = code.slice(0, code.indexOf(from)).split('\n').length - 1;
+                const isFound = (found) => found?.some((each) => each.line === line);
+                await delay(READING_TIME);
+                await api.changeDocument(test, 2, code.replace(from, to));
+                const mistakes = await askUntil(() => wrong.get(test), isFound);
+                expect(isFound(mistakes)).withContext(`finds a mistake on line ${line}, of ${JSON.stringify(mistakes)}`)
+                    .toBe(true);
+
+                await api.changeDocument(test, 3, code);
+
+                for (const each of [source, ...tests].map((one) => `${folder}/${one}`)) {
+                    const left = await askUntil(() => wrong.get(each) ?? [], isSame([]));
+                    expect(left).withContext(`nothing wrong in ${each}`).toEqual([]);
+                }
+            }
+            finally {
+                api.stopServers();
+                removeTree(Gio.File.new_for_path(folder));
+                await removeCache(folder, server);
+            }
+        }, DOWNLOAD_TIME);
+    }
+});
