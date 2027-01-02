@@ -26,12 +26,21 @@ const READING_TIME = 1000;
 // of their paths. `like` is whose layout it has, and `directory` where it is, if not by
 // its own name. `made` is what a build would have left, from the path of the folder, and
 // `mistake` what to write that is wrong, if not as MISTAKES has it. `tests` are the files to
-// ask from, if not those that IS_TEST finds.
+// ask from, if not those that IS_TEST finds, and `definitions` where it is found to be
+// defined from them, if not only in the source.
 const PROJECTS = {
     'javascript-commonjs': {
         like: 'expressjs/express',
         source: 'lib/greeter.js',
         usages: { 'lib/greeter.js': 2, 'test/greeter.js': 2 },
+    },
+    'javascript-declared': {
+        like: 'sindresorhus/p-limit',
+        // What is imported is what is declared, as TypeScript has it.
+        definitions: { 'index.d.ts': 1 },
+        tests: ['test.js'],
+        source: 'index.js',
+        usages: { 'index.d.ts': 1, 'index.js': 1, 'test.js': 2 },
     },
     'typescript-whole': {
         like: 'nestjs/typescript-starter',
@@ -328,7 +337,7 @@ async function removeCache(folder, { container }) {
 describe('everything works in a project like', () => {
     for (const [name, project] of Object.entries(PROJECTS)) {
         const { like, directory = name, made, source, usages, mistake, hasTypes = true } = project;
-        const { tests = Object.keys(usages).filter((each) => IS_TEST.test(each)) } = project;
+        const { tests = Object.keys(usages).filter((each) => IS_TEST.test(each)), definitions = { [source]: 1 } } = project;
 
         it(`${like}: ${name}`, async () => {
             if (!await canBeHad(source)) {
@@ -367,8 +376,8 @@ describe('everything works in a project like', () => {
                     await openAsUser(api, folder, test, 1, code);
 
                     const defined = async () => countsOf(await api.findDefinitions(folder, test, ...place));
-                    expect(await askUntil(defined, isSame({ [source]: 1 })))
-                        .withContext(`definition from ${each}`).toEqual({ [source]: 1 });
+                    expect(await askUntil(defined, isSame(definitions)))
+                        .withContext(`definition from ${each}`).toEqual(definitions);
 
                     const usedFromTest = async () => countsOf(await api.findUsages(folder, test, ...place));
                     expect(await askUntil(usedFromTest, isSame(usages)))

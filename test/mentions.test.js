@@ -1,7 +1,7 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
-import { filesMentioning, nameAt, placesOf, withLinked } from '../src/launcher/mentions.js';
+import { filesMentioning, nameAt, placesOf, withDeclared, withLinked } from '../src/launcher/mentions.js';
 import { removeTree } from './remove-tree.js';
 
 const at = (path, line, column) => ({ path, start: { line, column }, end: { line, column: column + 3 } });
@@ -61,5 +61,18 @@ describe('where a name is mentioned', () => {
         expect(await find(defined, [defined])).toEqual([defined, required, used]);
         // From where it is used, too.
         expect(await find(used, [required, used])).toEqual([required, used, defined]);
+    });
+
+    it('is a usage if it is of what declares the types of the same thing', async () => {
+        const js = { path: '/a.js', text: 'export function foo() {}' };
+        const ts = { path: '/a.d.ts', text: '// foo\nexport function foo(): void;' };
+        const [inJs, inTs, used] = [at('/a.js', 0, 16), at('/a.d.ts', 1, 16), at('/b.js', 0, 0)];
+        const findUsages = async (path) => (path === '/a.js' ? [inJs] : [inTs, used]);
+
+        expect(await withDeclared([inJs], 'foo', [js, ts], findUsages)).toEqual([inJs, inTs, used]);
+        expect(await withDeclared([inTs, used], 'foo', [js, ts], findUsages)).toEqual([inTs, used, inJs]);
+        // Not if it is only by the same name, or there is no other.
+        expect(await withDeclared([at('/a.js', 0, 0)], 'foo', [js, ts], findUsages)).toHaveSize(1);
+        expect(await withDeclared([inJs], 'foo', [js], findUsages)).toEqual([inJs]);
     });
 });

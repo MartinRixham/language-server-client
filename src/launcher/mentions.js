@@ -56,6 +56,54 @@ export async function filesMentioning(folder, name, extensions) {
     return files.filter((file) => file);
 }
 
+// Where code has its types declared beside it, if it does, and the other way round: index.js
+// has index.d.ts.
+const TWINS = [
+    [/\.d\.([mc]?)ts$/, '.$1js'],
+    [/\.([mc]?)jsx?$/, '.d.$1ts'],
+];
+
+function twinOf(path) {
+    const [pattern, twin] = TWINS.find(([each]) => each.test(path)) ?? [];
+
+    return pattern ? path.replace(pattern, twin) : null;
+}
+
+const isExported = (line) => /^\s*export\b/.test(line);
+
+// Adds to the `usages` of a name those of what it is exported as from the other, where one
+// of them is exported from a file of code, and the other from what declares its types. The server
+// takes them to have nothing to do with each other. `files` are { path, text }, and
+// findUsages(path, place) gives a promise of those of one.
+export async function withDeclared(usages, name, files, findUsages) {
+    const texts = new Map(files.map(({ path, text }) => [path, text]));
+    const exported = (path) => {
+        const lines = (texts.get(path) ?? '').split(/\r?\n/);
+
+        return placesOf(lines.join('\n'), name).filter(({ start }) => isExported(lines[start.line]));
+    };
+
+    const known = new Set(usages.map(keyOf));
+    const all = [...usages];
+
+    for (const path of new Set(usages.map((usage) => usage.path))) {
+        const twin = twinOf(path);
+        if (!twin || !exported(path).some((place) => known.has(keyOf({ path, ...place })))) continue;
+
+        const [other] = exported(twin);
+        if (!other || known.has(keyOf({ path: twin, ...other }))) continue;
+
+        for (const usage of await findUsages(twin, other.start)) {
+            if (!known.has(keyOf(usage))) {
+                known.add(keyOf(usage));
+                all.push(usage);
+            }
+        }
+    }
+
+    return all;
+}
+
 const keyOf = ({ path, start: { line, column } }) => `${line}:${column}:${path}`;
 
 // Adds to the `usages` of what is at `asked` those of the `mentions` of its name that are

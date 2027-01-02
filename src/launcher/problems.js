@@ -5,7 +5,7 @@ import { containServer } from './container.js';
 import { download, findServer } from './find-server.js';
 import { LanguageClient } from './language-client.js';
 import { serverFor } from './language-servers.js';
-import { filesMentioning, nameAt, placesOf, withLinked } from './mentions.js';
+import { filesMentioning, nameAt, placesOf, withDeclared, withLinked } from './mentions.js';
 import { Offer } from './offer.js';
 import { projectIn } from './project.js';
 import { usageSnippets } from './usages.js';
@@ -163,7 +163,8 @@ export function problemApi(find = findServer, contain = containServer, { get = d
             }));
 
         return client.lend(files, async () => {
-            const usages = await client.findUsages(path, place);
+            const usages = await withDeclared(await client.findUsages(path, place), name, [{ path, text }, ...files],
+                (...twin) => client.findUsages(...twin));
             const unlinked = [{ path, text }, ...files].filter((file) => server.unlinked?.test(file.text));
             if (!unlinked.length) return usages;
 
