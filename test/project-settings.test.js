@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
 import { clangProject, quotedIn } from '../src/launcher/c.js';
+import { goSettings, testTagsIn } from '../src/launcher/go.js';
 import { luaSettings } from '../src/launcher/lua.js';
 import { pythonSettings } from '../src/launcher/python.js';
 import { removeTree } from './remove-tree.js';
@@ -57,5 +58,18 @@ describe('what a server is told of a folder', () => {
         expect((await luaSettings(folder)).Lua.workspace.library).toEqual([]);
         write('spec/a_spec.lua');
         expect((await luaSettings(folder)).Lua.workspace.library).toContain('${3rd}/busted/library');
+    });
+
+    it('is which tags Go\'s tests need, but not those that leave anything out', async () => {
+        const tagged = (path, line) => ({ path, line: `//go:build ${line}` });
+        expect(testTagsIn([
+            tagged('a_test.go', 'integration && linux && go1.21'), tagged('b_test.go', '(e2e || slow) && !race'),
+            tagged('c.go', '!slow'), tagged('d.go', 'extra'),
+        ])).toEqual(['e2e', 'integration']);
+
+        write('a.go', 'package a\n');
+        expect(await goSettings(folder)).toEqual({ gopls: {} });
+        write('a_test.go', '//go:build integration\n\npackage a\n');
+        expect(await goSettings(folder)).toEqual({ gopls: { buildFlags: ['-tags=integration'] } });
     });
 });

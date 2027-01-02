@@ -121,6 +121,7 @@ Some of what a project does not tell its server, the app works out:
 
 - Python's modules are also looked for in each directory that has a `pyproject.toml`,
   `setup.py`, `setup.cfg` or `manage.py`, and in `src` and `lib` there.
+- Go's tests are also found if they need a build tag, unless other files need its absence.
 - Lua's tests can use Busted, if there are any called `*_spec.lua`.
 
 If you open a Rust file in a project that has a `Cargo.toml`, and have no Cargo,

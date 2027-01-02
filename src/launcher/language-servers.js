@@ -1,4 +1,5 @@
 import { clangProject } from './c.js';
+import { goSettings } from './go.js';
 import { javaCommand, javaContainer, javaOptions, javaOptionsFor, javaSources, MIN_JAVA } from './java.js';
 import { kotlinContainer, kotlinSources } from './kotlin.js';
 import { luaSettings } from './lua.js';
@@ -209,6 +210,7 @@ const SERVERS = [
     {
         command: ['gopls'],
         languages: { go: 'go' },
+        configuration: goSettings,
     },
     {
         name: 'Shell',

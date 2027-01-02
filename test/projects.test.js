@@ -207,6 +207,12 @@ const PROJECTS = {
         source: 'greeter.go',
         usages: { 'greeter.go': 1, 'greeter_test.go': 1 },
     },
+    'go-tags': {
+        like: 'elastic/go-elasticsearch',
+        tests: ['greeter/greeter_integration_test.go'],
+        source: 'greeter/greeter.go',
+        usages: { 'greeter/greeter.go': 2, 'greeter/greeter_integration_test.go': 1 },
+    },
     'ruby-gem': {
         like: 'rack/rack',
         source: 'lib/greeter.rb',
