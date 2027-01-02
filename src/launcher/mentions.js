@@ -29,16 +29,24 @@ export function placesOf(text, name) {
 }
 
 // The files in a folder that have a name in them, with one of these extensions, or that as
-// the whole of their name, as [{ path, text }]. What .gitignore leaves out is not looked in, nor are packages.
-export async function filesMentioning(folder, name, extensions) {
+// the whole of their name, as [{ path, text }]. Those with no extension are there too if
+// their text matches `firstLine`, if it is given. What .gitignore leaves out is not looked in, nor are packages.
+export async function filesMentioning(folder, name, extensions, firstLine = null) {
     const git = GLib.find_program_in_path('git');
     if (!git) return [];
 
-    const { output } = await runGit(git, folder,
-        'grep', '--no-index', '--exclude-standard', '--no-full-name', '-I', '-l', '-z', '--fixed-strings', '--word-regexp',
-        '-e', name, '--', ...extensions.flatMap((extension) => [`:(icase)*.${extension}`, `:(glob,icase)**/${extension}`]), ':(exclude,glob)**/node_modules/**');
+    const find = async (...patterns) => {
+        const { output } = await runGit(git, folder,
+            'grep', '--no-index', '--exclude-standard', '--no-full-name', '-I', '-l', '-z', '--fixed-strings', '--word-regexp',
+            '-e', name, '--', ...patterns, ':(exclude,glob)**/node_modules/**');
 
-    const paths = output.split('\0').filter((each) => each).slice(0, MAX_FILES)
+        return output.split('\0').filter((each) => each);
+    };
+
+    const named = await find(...extensions.flatMap((extension) => [`:(icase)*.${extension}`, `:(glob,icase)**/${extension}`]));
+    const unnamed = firstLine ? await find(':(exclude,glob)**/*.*') : [];
+    const isUnnamed = new Set(unnamed.map((each) => GLib.build_filenamev([folder, each])));
+    const paths = [...new Set([...named, ...unnamed])].slice(0, MAX_FILES)
         .map((each) => GLib.build_filenamev([folder, each]));
 
     const files = await Promise.all(paths.map(async (path) => {
@@ -53,7 +61,7 @@ export async function filesMentioning(folder, name, extensions) {
         }
     }));
 
-    return files.filter((file) => file);
+    return files.filter((file) => file && (!isUnnamed.has(file.path) || firstLine.test(file.text.split('\n', 1)[0])));
 }
 
 // Where code has its types declared beside it, if it does, and the other way round: index.js

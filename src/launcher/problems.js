@@ -22,6 +22,10 @@ export function problemApi(find = findServer, contain = containServer, { get = d
     // if there is none.
     let clients = new Map();
 
+    // What serverFor gives for each file that was opened, by path. Of some, only the text says.
+    const founds = new Map();
+    const foundFor = (path) => founds.get(path) ?? serverFor(GLib.path_get_basename(path));
+
     // The client that made each file to read, by path, of what is in a library.
     const makers = new Map();
 
@@ -130,7 +134,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
     // nothing to any other.
     async function clientFor(path) {
         const client = isMade(path) ? makers.get(path)
-            : await clients.get(serverFor(GLib.path_get_basename(path))?.server);
+            : await clients.get(foundFor(path)?.server);
 
         return client?.running ? client : null;
     }
@@ -149,16 +153,16 @@ export function problemApi(find = findServer, contain = containServer, { get = d
     // Where what is at a place is used, in files that the server does not know are in the
     // project too, if it is one that has to be given those.
     async function usagesOf(client, folder, path, place) {
-        const { server } = serverFor(GLib.path_get_basename(path)) ?? {};
+        const { server } = foundFor(path) ?? {};
         const text = client.textOf(path);
         const name = nameAt(text, place.line, place.column);
         if (!server?.lends || name === null || isMade(path)) return client.findUsages(path, place);
 
-        const files = (await filesMentioning(folder, name, server.lends))
+        const files = (await filesMentioning(folder, name, server.lends, server.firstLine))
             .filter((file) => file.path !== path)
             .map((file) => ({
                 path: file.path,
-                language: serverFor(GLib.path_get_basename(file.path)).language,
+                language: serverFor(GLib.path_get_basename(file.path), file.text).language,
                 text: client.textOf(file.path) ?? file.text,
             }));
 
@@ -193,8 +197,10 @@ export function problemApi(find = findServer, contain = containServer, { get = d
         // If the user has just gone to it, and `mayOffer` is given, its server is
         // offered again if it is not there as they declined it before.
         async openDocument(folder, path, version, text, mayOffer = false) {
-            const found = serverFor(GLib.path_get_basename(path));
+            const found = serverFor(GLib.path_get_basename(path), text);
             if (!found) return;
+
+            founds.set(path, found);
 
             const isWanted = !clients.has(found.server) || (mayOffer && unmet.has(found.server));
 
@@ -314,14 +320,14 @@ export function problemApi(find = findServer, contain = containServer, { get = d
         // The name of the language that a server is to be downloaded for, if the user is to
         // be asked that for an open file, or null. Waits until that is known.
         async serverOffer(path) {
-            const offer = isMade(path) ? null : offers.get(serverFor(GLib.path_get_basename(path))?.server);
+            const offer = isMade(path) ? null : offers.get(foundFor(path)?.server);
 
             return await offer?.pending() ?? null;
         },
 
         // Gives the answer to that, which is whether they agree.
         answerServerOffer(path, agreed) {
-            offers.get(serverFor(GLib.path_get_basename(path))?.server)?.answer(agreed);
+            offers.get(foundFor(path)?.server)?.answer(agreed);
         },
 
         // Closes every document, and stops the servers.
@@ -329,6 +335,7 @@ export function problemApi(find = findServer, contain = containServer, { get = d
             const stopping = clients;
             clients = new Map();
             makers.clear();
+            founds.clear();
             news.clear();
             notices = [];
             unmet.clear();

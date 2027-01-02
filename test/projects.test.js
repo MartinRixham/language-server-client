@@ -247,6 +247,13 @@ const PROJECTS = {
         source: 'src/greeter.bash',
         usages: { 'src/greeter.bash': 1, 'test/greeter.bats': 1 },
     },
+    'shell-commands': {
+        like: 'asdf-vm/asdf-nodejs',
+        hasTypes: false,
+        tests: ['bin/greeter'],
+        source: 'lib/utils.sh',
+        usages: { 'bin/greeter': 1, 'lib/utils.sh': 1 },
+    },
     'java-maven': {
         like: 'google/gson',
         source: 'src/main/java/com/example/greeter/Greeter.java',

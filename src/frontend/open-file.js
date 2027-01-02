@@ -4,7 +4,7 @@ import { Menu } from './lib/menu.js';
 import { openContextMenu } from './lib/context-menu.js';
 
 import { loadHighlighter } from './grammar.js';
-import { highlight, languageOf } from './highlight.js';
+import { highlight, languageOf, nameByText } from './highlight.js';
 import { History } from './history.js';
 import { detectIndent, indentAt, indentLines, unindentLines } from './indent.js';
 import { LineStatus, normalise, statusHtml } from './line-status.js';
@@ -140,7 +140,7 @@ export class OpenFile {
         this.#text = this.#savedText;
         this.#etag = etag;
         this.#indent = detectIndent(this.#text);
-        const language = languageOf(name);
+        const language = languageOf(nameByText(name, this.#text));
         this.#highlight = (source, from, to) => highlight(source, language, from, to);
         this.#onModified = onModified;
         this.#onEdited = onEdited;
@@ -506,7 +506,7 @@ export class OpenFile {
     }
 
     async #loadGrammar() {
-        const highlighter = await loadHighlighter(this.name);
+        const highlighter = await loadHighlighter(nameByText(this.name, this.#text));
         if (highlighter) {
             this.#hasGrammar = true;
             this.#highlight = highlighter;

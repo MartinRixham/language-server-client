@@ -127,6 +127,7 @@ Some of what a project does not tell its server, the app works out:
 - Lua's tests can use Busted, if there are any called `*_spec.lua`, games can use LÖVE, and
   plugins for Neovim can use `vim`.
 - C++ is of the version that CMake, Meson or Make is told, if that is newer than `clangd`'s own.
+- Shell can be in files with no extension, if they start with `#!` and name a shell.
 
 If you open a Rust file in a project that has a `Cargo.toml`, and have no Cargo,
 `rust-analyzer` runs in a container, if you have [Podman](https://podman.io/). The

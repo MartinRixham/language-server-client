@@ -24,6 +24,10 @@ it('knows the server and language of a file by its name', () => {
     expect(serverFor('build.gradle.kts')).toBe(null);
     expect(serverFor('constructor')).toBe(null);
     expect(serverFor('a.txt')).toBe(null);
+    // Or by what it says runs it, if it has no extension.
+    expect(serverFor('install', '#!/usr/bin/env bash\n').language).toBe('shellscript');
+    expect(serverFor('a.txt', '#!/bin/sh\n')).toBe(null);
+    expect(serverFor('install', '#!/usr/bin/env python\n# sh\n')).toBe(null);
 });
 
 describe('what is defined in a library', () => {

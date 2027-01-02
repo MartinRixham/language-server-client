@@ -1,4 +1,4 @@
-import { highlight, languageOf } from '../src/frontend/highlight.js';
+import { highlight, languageOf, nameByText } from '../src/frontend/highlight.js';
 
 it('highlights code, and escapes it', () => {
     expect(highlight('if (a1 < 2) // <b>', languageOf('x.js'))).toBe(
@@ -16,4 +16,10 @@ it('highlights part of a text as it is in the whole', () => {
         '<span class="comment">b */</span> <span class="keyword">if</span> (<span class="number">1</span>)');
     expect(highlight('`a\nb`', javascript, 0, 3)).toBe('<span class="string">`a\n</span>');
     expect(highlight('<a>\n<b>', null, 4, 7)).toBe('&lt;b&gt;');
+});
+
+it('knows a command in shell by what it says runs it, if it has no extension', () => {
+    expect(nameByText('install', '#!/usr/bin/env bash\n')).toBe('sh');
+    expect(nameByText('install', '#!/usr/bin/env python\n')).toBe('install');
+    expect(nameByText('a.txt', '#!/bin/sh\n')).toBe('a.txt');
 });

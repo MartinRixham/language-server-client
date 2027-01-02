@@ -61,6 +61,7 @@ const C_LIBRARIES = [
 // defined, if that is in a file that it `omits`. It does not find those that are linked
 // by what is `unlinked` in a file, though it does find what they are defined as. One that
 // is `late` can answer as if a change that it was just told of had not been made.
+// A file with no extension is for the one whose `firstLine` it has, if any is.
 // `configuration` gives what to tell a server that asks for its settings in a folder, and
 // `provides` the files that it is to see in place of those there.
 
@@ -235,6 +236,8 @@ const SERVERS = [
         isolated: {},
         tools: { SHELLCHECK_PATH: 'shellcheck-{arch}/shellcheck' },
         languages: { sh: 'shellscript', bash: 'shellscript', bats: 'shellscript' },
+        // Commands mostly have no extension, and say what runs them.
+        firstLine: /^#!.*\b(ba|da|k)?sh\b/,
         // Of these, it looks only in what Bats tests with if it is open.
         lends: ['bats'],
     },
@@ -289,11 +292,17 @@ const SERVERS = [
 const JSONC = /^[jt]sconfig(\..+)?\.json$/i;
 
 // { server, language } for a file of this name, where the language is what the
-// protocol calls it. Null if there is no server to look for.
-export function serverFor(name) {
+// protocol calls it. Null if there is no server to look for. With no extension, its text
+// may say, if that is given.
+export function serverFor(name, text = '') {
     const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
     const server = SERVERS.find(({ languages }) => Object.hasOwn(languages, extension));
-    if (!server) return null;
+
+    if (!server) {
+        const other = name.includes('.') ? null : SERVERS.find(({ firstLine }) => firstLine?.test(text.split('\n', 1)[0]));
+
+        return other ? { server: other, language: Object.values(other.languages)[0] } : null;
+    }
 
     return { server, language: JSONC.test(name) ? 'jsonc' : server.languages[extension] };
 }

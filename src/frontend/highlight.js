@@ -76,6 +76,12 @@ export function languageOf(name) {
     return LANGUAGES.get(name.slice(name.lastIndexOf('.') + 1).toLowerCase()) ?? null;
 }
 
+// What to take a file to be called, to know its language. Commands in shell mostly have no
+// extension, and say what runs them.
+export function nameByText(name, text) {
+    return !name.includes('.') && /^#!.*\b(ba|da|k)?sh\b/.test(text.split('\n', 1)[0]) ? 'sh' : name;
+}
+
 export function escape(text) {
     return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }

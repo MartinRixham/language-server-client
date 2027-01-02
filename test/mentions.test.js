@@ -42,6 +42,11 @@ describe('where a name is mentioned', () => {
                 { path: `${folder}/a.js`, text: 'foo' },
                 { path: `${folder}/in/b.ts`, text: 'let foo;' },
             ]);
+
+            // Those with no extension are only there by their text.
+            GLib.file_set_contents(`${folder}/in/run`, '#!/bin/sh\nfoo');
+            GLib.file_set_contents(`${folder}/NOTES`, 'foo');
+            expect((await filesMentioning(folder, 'foo', ['sh'], /^#!/)).map(({ path }) => path)).toEqual([`${folder}/in/run`]);
         }
         finally {
             removeTree(Gio.File.new_for_path(folder));
